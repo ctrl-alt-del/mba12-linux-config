@@ -1,0 +1,43 @@
+# mba12-linux-config
+#
+# The repo is plain bash + static config + docs: there is no build output and
+# no dependency tree to ignore. Apply mode writes its backups outside the tree
+# (/var/backups/mba12-linux-config/, ~/.dotfiles-backup-*), and the test suite
+# works in mktemp dirs, so the only things to ignore here are local scratch
+# from running/editing the repo.
+
+# Run logs and scratch state (see `make clean`, tests/run.sh, wifi-ab.sh)
+*.log
+*.log.*
+*.tmp
+tmp/
+tests/tmp/
+
+# Editor and patch leftovers
+*.swp
+*.swo
+*.swn
+.*.swp
+.*.swo
+*~
+*.bak
+*.orig
+*.rej
+tags
+.netrwhist
+
+# Editor project settings (personal, not part of the tracked config)
+.vscode/
+.idea/
+
+# macOS (this repo is developed on a MacBook Air); harmless elsewhere
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+
+# Windows
+Thumbs.db
+ehthumbs.db
+desktop.ini
