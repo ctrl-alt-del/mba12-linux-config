@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# kbd-backlight-idle - turn the keyboard backlight off after a period of
+# inactivity, and restore the previous level on the next key/mouse event.
+#
+# Started from ~/.config/autostart/mba12-kbd-idle.desktop (installed by
+# step 70). Needs xprintidle and the udev rule from step 40, and stops
+# silently if either is unavailable.
+
+set -euo pipefail
+
+LED_DIR="${MBA_KBD_LED_DIR:-/sys/class/leds/smc::kbd_backlight}"
+HELPER="${MBA_KBD_HELPER:-kbd-backlight}"
+TIMEOUT="${KBD_IDLE_TIMEOUT:-60}"   # seconds
+POLL="${KBD_IDLE_POLL:-5}"
+
+[[ -r "$LED_DIR/brightness" ]] || exit 0
+command -v xprintidle >/dev/null 2>&1 || exit 0
+
+saved=""
+
+while sleep "$POLL"; do
+  current="$(cat "$LED_DIR/brightness" 2>/dev/null)" || exit 0
+  idle="$(xprintidle 2>/dev/null)" || exit 0
+
+  if ((idle >= TIMEOUT * 1000)) && ((current > 0)) && [[ -z "$saved" ]]; then
+    saved="$current"
+    if ! "$HELPER" set 0 >/dev/null 2>&1; then
+      saved=""   # no permission: retry on the next poll
+    fi
+  elif ((idle < TIMEOUT * 1000)) && [[ -n "$saved" ]]; then
+    "$HELPER" set "$saved" >/dev/null 2>&1 || true
+    saved=""
+  fi
+done

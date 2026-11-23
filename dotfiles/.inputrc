@@ -1,0 +1,64 @@
+# ~/.inputrc - managed by mba12-linux-config (source: dotfiles/.inputrc).
+#
+# Readline reads this file when an interactive shell starts, so changes here
+# apply to newly opened terminals/tabs. To apply to the current shell:
+#     bind -f ~/.inputrc
+#
+# NOTE: readline does not understand comments at the end of a line — a
+# trailing '# ...' becomes part of the value. Keep comments on their own
+# lines, as below.
+#
+# Start from the system defaults, then override what we want to change.
+$include /etc/inputrc
+
+# ---------------------------------------------------------------------------
+# Editing / completion behaviour
+# ---------------------------------------------------------------------------
+# no beeping on tab-completion errors
+set bell-style none
+# briefly highlight the matching ( [ {
+set blink-matching-paren on
+# cd doc<TAB> also matches Documents and downloads
+set completion-ignore-case on
+# treat - and _ as equivalent when completing names
+set completion-map-case on
+# colour filenames by file type
+set colored-stats on
+# colour the common prefix too
+set colored-completion-prefix on
+# show a trailing / on symlinks to directories
+set mark-symlinked-directories on
+# show the prefix together with the menu-complete choices
+set menu-complete-display-prefix on
+# one <TAB> lists the choices instead of two
+set show-all-if-ambiguous on
+# ... also when the input is ambiguous
+set show-all-if-unmodified on
+# don't duplicate the part that was already completed
+set skip-completed-text on
+# append / and * like ls -F
+set visible-stats on
+# paste multi-line text safely
+set enable-bracketed-paste on
+# complete hidden files (.config, .bashrc, ...)
+set match-hidden-files on
+
+# ---------------------------------------------------------------------------
+# Up / Down = search the history (the main event)
+# ---------------------------------------------------------------------------
+# Start typing the beginning of a command you ran before, then press Up or
+# Down to cycle through the matching entries. With an empty prompt Up/Down
+# behave like normal history navigation. Ctrl-P / Ctrl-N keep their plain
+# previous/next behaviour and Ctrl-R does a reverse search.
+#
+# Both sequences are mapped: \e[A is what most terminals send, \eOA is what
+# they send when "application cursor keys" mode is enabled (e.g. in tmux).
+$if mode=emacs
+"\e[A": history-search-backward
+"\e[B": history-search-forward
+"\eOA": history-search-backward
+"\eOB": history-search-forward
+# PageUp / PageDown jump to the oldest / newest entry, as before.
+"\e[5~": beginning-of-history
+"\e[6~": end-of-history
+$endif

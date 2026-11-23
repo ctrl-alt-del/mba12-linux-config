@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# 50-power.sh - sleep state, TLP, fan control and (conditionally) hibernate.
+#
+# Hibernate is only configured when swap is at least as large as RAM. On this
+# install swap is ~1.9 GiB against ~7.8 GiB of RAM, so the kernel cannot write
+# a full image; the script says so instead of creating a config that fails at
+# runtime. docs/power.md has the LVM commands to grow the swap LV.
+
+set -euo pipefail
+# shellcheck source=../lib/common.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
+
+step "50 | Power, thermals and sleep"
+
+# --- sleep state -----------------------------------------------------------
+mode="$(mem_sleep_mode)"
+if [[ "$mode" == "deep" ]]; then
+  ok "default sleep state is S3 (deep)"
+elif [[ -n "$mode" && "$mode" != "unknown" ]]; then
+  warn "default sleep state is '$mode'; requesting deep"
+  set_grub_cmdline_param mem_sleep_default=deep
+else
+  warn "cannot read /sys/power/mem_sleep"
+fi
+
+# --- TLP -------------------------------------------------------------------
+if pkg_installed tlp; then
+  if systemctl is-enabled --quiet power-profiles-daemon 2>/dev/null; then
+    warn "power-profiles-daemon is enabled and conflicts with TLP; disabling it"
+    as_root systemctl disable --now power-profiles-daemon
+  fi
+  install_repo_file config/tlp.d/10-mba12.conf /etc/tlp.d/10-mba12.conf 0644
+  as_root systemctl enable --now tlp
+  if ((!DRY_RUN)); then
+    systemctl is-active --quiet tlp && ok "tlp active" || warn "tlp did not start"
+  fi
+else
+  warn "tlp is not installed; run ./install.sh --apply --only packages first"
+fi
+
+# --- fan control -----------------------------------------------------------
+if pkg_installed mbpfan; then
+  install_repo_file config/mbpfan.conf /etc/mbpfan.conf 0644
+  as_root systemctl enable --now mbpfan
+  if ((!DRY_RUN)); then
+    systemctl is-active --quiet mbpfan && ok "mbpfan active" || warn "mbpfan did not start"
+  fi
+else
+  info "mbpfan not installed; applesmc default fan curve stays in charge"
+fi
+
+# --- sysctl ----------------------------------------------------------------
+install_repo_file config/sysctl.d/99-mba12.conf /etc/sysctl.d/99-mba12.conf 0644
+as_root sysctl --system
+
+# --- hibernation -----------------------------------------------------------
+ram="$(mem_total_mb)"
+swap="$(swap_total_mb)"
+dev="$(swap_device || true)"
+
+if [[ -z "$dev" ]]; then
+  warn "no active swap; hibernate unavailable"
+elif ((swap < ram)); then
+  warn "swap ${swap} MiB < RAM ${ram} MiB: hibernate cannot work, skipping resume setup"
+  cat <<EOF
+  To enable hibernate later, grow the swap LV and re-run this step:
+
+      sudo lvresize -L 9G /dev/vgmint/swap_1      # adjust to >= RAM
+      sudo mkswap /dev/vgmint/swap_1
+      sudo swapon --all
+      sudo ./install.sh --apply --only power
+
+  Also enable a hibernate button/action in XFCE Power Manager afterwards.
+EOF
+else
+  uuid="$(lsblk -no UUID "$dev" 2>/dev/null || true)"
+  if [[ -z "$uuid" ]]; then
+    uuid="$(sudo -n blkid -s UUID -o value "$dev" 2>/dev/null || true)"
+  fi
+  if [[ -z "$uuid" ]]; then
+    warn "cannot determine UUID of swap device $dev; skipping resume setup"
+  else
+    install_content /etc/initramfs-tools/conf.d/resume 0644 <<EOF
+# Managed by mba12-linux-config.
+# Swap lives on LVM on top of the LUKS container; the initramfs unlocks
+# cryptroot first, so UUID-based resume works.
+RESUME=UUID=$uuid
+EOF
+    if have lsinitramfs && ! lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null | grep -q cryptsetup; then
+      warn "initramfs does not contain cryptsetup; check /etc/crypttab before hibernating"
+    fi
+    as_root update-initramfs -u -k all
+    info "test with: systemctl hibernate  (save work first; swap must unlock cleanly)"
+  fi
+fi
+
+# --- housekeeping ----------------------------------------------------------
+if systemctl list-unit-files fstrim.timer >/dev/null 2>&1; then
+  as_root systemctl enable --now fstrim.timer
+fi

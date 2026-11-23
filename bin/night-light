@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# night-light - warm the display in the evening without storing a location.
+#
+# gammastep is used in one-shot mode and re-applied only when the day/night
+# state changes, so no geolocation service and no coordinates are involved.
+# The window is local clock time; override it with NIGHT_START / NIGHT_END
+# (HH:MM), NIGHT_TEMP (Kelvin) and NIGHT_BRIGHTNESS (0..1).
+
+set -euo pipefail
+
+START="${NIGHT_START:-20:00}"
+END="${NIGHT_END:-07:00}"
+TEMP="${NIGHT_TEMP:-4000}"
+BRIGHT="${NIGHT_BRIGHTNESS:-0.9}"
+
+command -v gammastep >/dev/null 2>&1 || exit 0
+
+to_min() {
+  local h="${1%%:*}" m="${1##*:}"
+  printf '%s' $((10#$h * 60 + 10#$m))
+}
+
+start_min="$(to_min "$START")"
+end_min="$(to_min "$END")"
+screen=""
+
+is_night() {
+  local now
+  now="$(to_min "$(date +%H:%M)")"
+  if ((start_min < end_min)); then
+    ((now >= start_min && now < end_min))
+  else
+    ((now >= start_min || now < end_min))
+  fi
+}
+
+while :; do
+  if is_night; then want=night; else want=day; fi
+  if [[ "$want" != "$screen" ]]; then
+    if [[ "$want" == "night" ]]; then
+      gammastep -O "$TEMP" -b "$BRIGHT" >/dev/null 2>&1 || true
+    else
+      gammastep -x >/dev/null 2>&1 || true
+    fi
+    screen="$want"
+  fi
+  sleep 60
+done

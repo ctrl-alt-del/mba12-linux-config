@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# 90-verify.sh - read-only checks. Run this after a reboot to see whether the
+# reboot-dependent steps (backlight, kernel parameters) actually landed.
+
+set -euo pipefail
+# shellcheck source=../lib/common.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
+
+step "90 | Verification"
+
+fails=0
+vok()   { printf '  %s[ok]%s   %s\n'   "$C_GREEN"  "$C_RESET" "$*"; }
+vwarn() { printf '  %s[warn]%s %s\n'   "$C_YELLOW" "$C_RESET" "$*"; MBA_WARNINGS=$((MBA_WARNINGS + 1)); }
+vfail() { printf '  %s[fail]%s %s\n'   "$C_RED"    "$C_RESET" "$*"; fails=$((fails + 1)); }
+
+check() { # check DESCRIPTION CONDITION
+  local desc="$1" cond="$2"
+  if eval "$cond"; then vok "$desc"; else vfail "$desc"; fi
+}
+
+# --- identity --------------------------------------------------------------
+check "model is $MBA_MODEL" '[[ "$(dmi_field product_name)" == "$MBA_MODEL" ]]'
+check "distro is Linux Mint 22.x" '( . /etc/os-release; [[ "$ID" == linuxmint && "$VERSION_ID" == 22* ]] )'
+
+# --- Wi-Fi -----------------------------------------------------------------
+check "Wi-Fi runs on the wl driver" '[[ "$(wifi_driver)" == "wl" ]]'
+check "brcmsmac is blacklisted" 'grep -q "^blacklist brcmsmac" /etc/modprobe.d/mba12-wifi.conf 2>/dev/null'
+check "NetworkManager Wi-Fi powersave is off" 'grep -q "wifi.powersave = 2" /etc/NetworkManager/conf.d/99-mba12-wifi-powersave.conf 2>/dev/null'
+
+# --- input method ----------------------------------------------------------
+check "fcitx5 is installed" 'pkg_installed fcitx5'
+check "Pinyin addon is installed" 'pkg_installed fcitx5-chinese-addons'
+check "im-config selects fcitx5" 'grep -q "run_im fcitx5" "$HOME/.xinputrc" 2>/dev/null'
+check "fcitx5 profile has Pinyin enabled" 'grep -q "^DefaultIM=pinyin" "$HOME/.config/fcitx5/profile" 2>/dev/null'
+
+# --- display ---------------------------------------------------------------
+if [[ "$(backlight_devices)" == *intel_backlight* ]]; then
+  vok "native intel_backlight available"
+else
+  vwarn "intel_backlight not yet available (acpi_backlight=native needs a reboot?)"
+fi
+check "keyboard backlight LED exists" 'kbd_led_exists'
+if [[ -w /sys/class/leds/smc::kbd_backlight/brightness ]]; then
+  vok "keyboard backlight writable without root"
+else
+  vwarn "keyboard backlight is not writable by $USER (video group / udev rule)"
+fi
+
+# --- input -----------------------------------------------------------------
+check "hid_apple fnmode matches config" '[[ -f /etc/modprobe.d/mba12-hid-apple.conf ]] && [[ "$(cat /sys/module/hid_apple/parameters/fnmode 2>/dev/null)" == "$(sed -n "s/^options hid_apple fnmode=//p" /etc/modprobe.d/mba12-hid-apple.conf)" ]]'
+check "trackpad driver bcm5974 loaded" 'lsmod | grep -q "^bcm5974"'
+check "audio codec is CS4206" 'grep -q "Cirrus Logic CS4206" /proc/asound/card0/codec#0 2>/dev/null'
+
+# --- power -----------------------------------------------------------------
+check "sleep state is deep" '[[ "$(mem_sleep_mode)" == "deep" ]]'
+check "TLP is active" 'systemctl is-active --quiet tlp'
+check "TLP config installed" '[[ -f /etc/tlp.d/10-mba12.conf ]]'
+check "mbpfan is active" 'systemctl is-active --quiet mbpfan'
+
+ram="$(mem_total_mb)"
+swap="$(swap_total_mb)"
+if ((swap < ram)); then
+  vwarn "hibernate disabled: swap ${swap} MiB < RAM ${ram} MiB (see docs/power.md)"
+else
+  check "initramfs resume points at swap" 'grep -q "^RESUME=UUID=" /etc/initramfs-tools/conf.d/resume 2>/dev/null'
+fi
+
+# --- desktop tuning --------------------------------------------------------
+check "Xorg touchpad config installed" '[[ -f /etc/X11/xorg.conf.d/40-mba12-touchpad.conf ]]'
+check "TearFree config installed" '[[ -f /etc/X11/xorg.conf.d/20-mba12-tearfree.conf ]]'
+check "Firefox VA-API prefs present" 'grep -rqs "media.ffmpeg.vaapi.enabled" "$HOME/.mozilla/firefox"'
+check "DPMS enabled" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-enabled 2>/dev/null)" == "true" ]]'
+check "night-light autostart installed" '[[ -f "$HOME/.config/autostart/mba12-night-light.desktop" ]]'
+check "keyboard-backlight idle autostart installed" '[[ -f "$HOME/.config/autostart/mba12-kbd-idle.desktop" ]]'
+check "Super+Space shortcut bound" '[[ -n "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>space" 2>/dev/null)" ]]'
+
+# --- dotfiles --------------------------------------------------------------
+check "shell rc is managed by this repo" '[[ -L "$HOME/.bashrc" && "$(readlink -f "$HOME/.bashrc")" == "$MBA_REPO_ROOT/dotfiles/.bashrc" ]]'
+check "helper kbd-backlight on PATH" 'command -v kbd-backlight >/dev/null'
+
+printf '\n'
+if ((fails == 0)); then
+  ok "no failures (${MBA_WARNINGS} warning(s))"
+else
+  warn "${fails} check(s) failed; see docs/troubleshooting.md"
+  if [[ "${MBA_STRICT:-0}" == "1" ]]; then
+    exit 1
+  fi
+fi

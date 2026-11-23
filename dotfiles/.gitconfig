@@ -1,0 +1,35 @@
+# ~/.gitconfig - managed by mba12-linux-config.
+# Fill in user.name / user.email after the first install.
+
+[user]
+	name = Your Name
+	email = you@example.com
+
+[init]
+	defaultBranch = main
+
+[core]
+	editor = vim
+	autocrlf = input
+	pager = less -FRX
+
+[pull]
+	rebase = true
+
+[fetch]
+	prune = true
+
+[push]
+	default = simple
+
+[color]
+	ui = auto
+
+[alias]
+	st = status -sb
+	lg = log --oneline --graph --decorate
+	last = log -1 HEAD --stat
+	co = checkout
+	br = branch
+	df = diff
+	amend = commit --amend --no-edit

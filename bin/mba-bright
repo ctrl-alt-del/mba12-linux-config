@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# mba-bright - screen brightness wrapper.
+#
+# Uses brightnessctl when installed, otherwise writes the sysfs backlight
+# directly (video group / udev rule from scripts/40-display.sh).
+#
+#   mba-bright up|down [percent]|set N|percent|get
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: mba-bright [up|down [percent]|set N|percent|get]
+
+  up/down [p]  step by p percent (default: 10)
+  set N        absolute raw value (see 'percent')
+  percent      print current brightness as a percentage
+  get          print the current raw value
+EOF
+}
+
+find_backlight() {
+  local d
+  for d in /sys/class/backlight/intel_backlight /sys/class/backlight/acpi_video0; do
+    if [[ -r "$d/brightness" && -r "$d/max_brightness" ]]; then
+      printf '%s' "$d"
+      return 0
+    fi
+  done
+  return 1
+}
+
+cmd="${1:-get}"
+
+if command -v brightnessctl >/dev/null 2>&1; then
+  case "$cmd" in
+    up)      shift || true; brightnessctl set "${1:-10}%+" -q ;;
+    down)    shift || true; brightnessctl set "${1:-10}%-" -q ;;
+    set)     shift || true; brightnessctl set "${1:?set needs a value}" -q ;;
+    percent) brightnessctl -m | awk -F, '{print $4}' ;;
+    get)     brightnessctl -m | awk -F, '{print $3}' ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  exit 0
+fi
+
+dev="$(find_backlight)" || {
+  printf 'mba-bright: no backlight device; install brightnessctl from step 10\n' >&2
+  exit 1
+}
+
+cur="$(cat "$dev/brightness")"
+max="$(cat "$dev/max_brightness")"
+
+case "$cmd" in
+  up)
+    shift || true
+    target=$((cur + max * ${1:-10} / 100))
+    ;;
+  down)
+    shift || true
+    target=$((cur - max * ${1:-10} / 100))
+    ;;
+  set)
+    shift || true
+    target="${1:?set needs a value}"
+    ;;
+  percent)
+    printf '%s%%\n' "$((cur * 100 / max))"
+    exit 0
+    ;;
+  get)
+    printf '%s\n' "$cur"
+    exit 0
+    ;;
+  -h|--help) usage; exit 0 ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+if ((target > max)); then target=$max; fi
+if ((target < 0)); then target=0; fi
+
+if ! printf '%s\n' "$target" >"$dev/brightness" 2>/dev/null; then
+  printf 'mba-bright: cannot write %s/brightness\n' "$dev" >&2
+  printf '  run: sudo ./install.sh --apply --only display\n' >&2
+  exit 1
+fi
+
+printf '%s\n' "$target"

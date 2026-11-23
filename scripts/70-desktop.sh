@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# 70-desktop.sh - the user-session half of the setup: idle/DPMS policy,
+# Mac-style shortcuts, font scaling, Firefox hardware video decode, night
+# light and the keyboard-backlight idle helper.
+#
+# Everything here is per-user and is written through the running session's
+# D-Bus (xfconf). When install.sh runs under sudo, commands are re-executed
+# as the invoking user with that user's session bus.
+
+set -euo pipefail
+# shellcheck source=../lib/common.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
+
+step "70 | Desktop: idle policy, shortcuts, Firefox, night light"
+
+if ! user_session_bus; then
+  warn "no desktop session bus for '$MBA_TARGET_USER'; user settings need a logged-in session"
+fi
+
+# --- idle / DPMS / lid -----------------------------------------------------
+# AC lid action is deliberately left alone: "do nothing on AC" is an explicit
+# choice, so this script only makes the existing defaults explicit.
+xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-enabled bool true
+xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-battery-sleep uint 5
+xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-battery-off uint 10
+xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-sleep uint 10
+xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-off uint 20
+xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-battery uint 20
+xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-ac uint 0
+xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-battery uint 1
+xfconf_set xfce4-power-manager /xfce4-power-manager/lock-screen-suspend-hibernate bool true
+# Hibernate is unavailable (swap < RAM); shut down cleanly at critical level.
+xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 3
+
+# --- Mac-style shortcuts ---------------------------------------------------
+keybind() { xfconf_set xfce4-keyboard-shortcuts "$1" string "$2"; }
+
+# Command is Super (Mac layout preserved).
+keybind '/commands/custom/<Super>space'   'xfce4-appfinder -c'
+keybind '/commands/custom/<Super>Return'  'x-terminal-emulator'
+keybind '/commands/custom/<Super>q'       'wmctrl -c :ACTIVE:'
+keybind '/commands/custom/<Super>h'       'wmctrl -r :ACTIVE: -b add,hidden'
+keybind '/commands/custom/<Super>l'       'xflock4'
+keybind '/commands/custom/<Super><Shift>3' 'xfce4-screenshooter -f'
+keybind '/commands/custom/<Super><Shift>4' 'xfce4-screenshooter -r'
+
+# Workspaces on Super+1..4, tiling on Super+Left/Right.
+for i in 1 2 3 4; do
+  keybind "/xfwm4/custom/<Super>$i" "workspace_${i}_key"
+done
+keybind '/xfwm4/custom/<Super>Left'  'tile_left_key'
+keybind '/xfwm4/custom/<Super>Right' 'tile_right_key'
+
+# --- font scaling ----------------------------------------------------------
+# The 11" panel is ~141 PPI; 110 DPI is a moderate bump over the 96 default.
+xfconf_set xsettings /Xft/DPI int 112640
+
+# --- Firefox hardware video decode -----------------------------------------
+firefox_profile_dir() {
+  local base="$HOME/.mozilla/firefox" def=""
+  [[ -d "$base" ]] || return 1
+  if [[ -r "$base/installs.ini" ]]; then
+    def="$(sed -n 's/^Default=//p' "$base/installs.ini" | head -n1)"
+  fi
+  if [[ -z "$def" ]]; then
+    def="$(find "$base" -maxdepth 1 -type d -name '*.default-release' -printf '%f\n' 2>/dev/null | head -n1)"
+  fi
+  if [[ -z "$def" ]]; then
+    def="$(find "$base" -maxdepth 1 -type d -name '*.default' -printf '%f\n' 2>/dev/null | head -n1)"
+  fi
+  [[ -n "$def" && -d "$base/$def" ]] || return 1
+  printf '%s' "$base/$def"
+}
+
+ff_profile="$(firefox_profile_dir || true)"
+if [[ -z "$ff_profile" ]]; then
+  warn "no Firefox profile found; skipping VA-API prefs"
+elif grep -qs 'media.ffmpeg.vaapi.enabled' "$ff_profile/user.js"; then
+  ok "Firefox VA-API already configured"
+elif ((DRY_RUN)); then
+  plan "append VA-API prefs to ${ff_profile#"$HOME"/}/user.js"
+else
+  {
+    [[ -f "$ff_profile/user.js" ]] && cat "$ff_profile/user.js"
+    cat <<'EOF'
+
+// mba12-linux-config: hardware video decode on Ivy Bridge (i965 VA-API)
+user_pref("media.ffmpeg.vaapi.enabled", true);
+user_pref("gfx.x11-egl.force-enabled", true);
+user_pref("widget.dmabuf.force-enabled", true);
+EOF
+  } >"$ff_profile/user.js.new"
+  mv "$ff_profile/user.js.new" "$ff_profile/user.js"
+  own_for_user "$ff_profile" "$ff_profile/user.js"
+  ok "Firefox VA-API prefs written"
+  _count change
+fi
+info "restart Firefox to use it; verify in about:support (Compositing / VA-API)"
+
+# --- night light -----------------------------------------------------------
+# Clock-based, no coordinates or geolocation service.
+if [[ -x "$MBA_REPO_ROOT/bin/night-light" ]]; then
+  install_user_file "$HOME/.config/autostart/mba12-night-light.desktop" 0644 <<EOF
+[Desktop Entry]
+Type=Application
+Name=Night light
+Comment=Warm colour temperature 20:00-07:00 (mba12-linux-config)
+Exec=$HOME/.local/bin/night-light
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+else
+  warn "night-light helper missing from the repo"
+fi
+
+# --- keyboard backlight idle helper ----------------------------------------
+if [[ -x "$MBA_REPO_ROOT/bin/kbd-backlight-idle" ]]; then
+  install_user_file "$HOME/.config/autostart/mba12-kbd-idle.desktop" 0644 <<EOF
+[Desktop Entry]
+Type=Application
+Name=Keyboard backlight idle helper
+Comment=Turn the keyboard backlight off after 60s idle (mba12-linux-config)
+Exec=$HOME/.local/bin/kbd-backlight-idle
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+else
+  warn "kbd-backlight-idle not installed yet; run --only dotfiles first"
+fi
+
+info "user settings take effect in the running session now; autostart entries at next login"

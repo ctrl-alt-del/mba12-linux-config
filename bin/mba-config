@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# mba-config - small front-end for this repo.
+#
+#   mba-config status    inventory + drift against what the repo expects
+#   mba-config check     lint and dry-run the repo (no system changes)
+#   mba-config apply     run the installer for real (escalates via sudo)
+#   mba-config list      list installer steps
+
+set -euo pipefail
+
+ROOT="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)"
+# shellcheck source=../lib/common.sh
+source "$ROOT/lib/common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: mba-config <command>
+
+  status   show hardware/driver state and compare it to the repo defaults
+  check    bash -n + shellcheck (when available) + a sandboxed dry run
+  apply    actually apply the configuration (sudo)
+  list     list installer steps
+EOF
+}
+
+status() {
+  print_facts
+
+  printf '\nRepo expectations:\n'
+  local drv bl fnmode exp link
+  drv="$(wifi_driver || true)"
+  bl="$(backlight_devices)"
+
+  if [[ "$drv" == "wl" ]]; then ok_line "Wi-Fi driver wl"; else warn_line "Wi-Fi driver wl (found: ${drv:-none})"; fi
+  link="$(wifi_active_link)"
+  if [[ -n "$link" ]]; then ok_line "Wi-Fi link: $link"; else warn_line "Wi-Fi link: not connected"; fi
+  if [[ " $bl " == *" intel_backlight "* ]]; then ok_line "native intel_backlight"; else warn_line "native intel_backlight (found: ${bl:-none})"; fi
+  if kbd_led_exists; then ok_line "keyboard backlight present"; else warn_line "keyboard backlight missing"; fi
+
+  fnmode="$(cat /sys/module/hid_apple/parameters/fnmode 2>/dev/null || echo '?')"
+  exp="$(sed -n 's/^options hid_apple fnmode=//p' /etc/modprobe.d/mba12-hid-apple.conf 2>/dev/null || true)"
+  if [[ -n "$exp" && "$fnmode" == "$exp" ]]; then ok_line "hid_apple fnmode=$fnmode"; else warn_line "hid_apple fnmode (running: $fnmode, configured: ${exp:-none})"; fi
+
+  if [[ "$(mem_sleep_mode)" == "deep" ]]; then ok_line "S3 deep sleep"; else warn_line "S3 deep sleep (found: $(mem_sleep_mode))"; fi
+  if systemctl is-active --quiet tlp 2>/dev/null; then ok_line "TLP active"; else warn_line "TLP active"; fi
+  if [[ -f /etc/initramfs-tools/conf.d/resume ]] && grep -q '^RESUME=UUID=' /etc/initramfs-tools/conf.d/resume; then
+    ok_line "hibernate resume configured"
+  elif (($(swap_total_mb) < $(mem_total_mb))); then
+    warn_line "hibernate: swap smaller than RAM (expected, see docs/power.md)"
+  else
+    warn_line "hibernate resume not configured"
+  fi
+
+  printf '\nNext: ./install.sh (plan) or sudo ./install.sh --apply\n'
+}
+
+ok_line()   { printf '  %s[ok]%s   %s\n'   "$C_GREEN"  "$C_RESET" "$1"; }
+warn_line() { printf '  %s[warn]%s %s\n'   "$C_YELLOW" "$C_RESET" "$1"; }
+
+case "${1:-status}" in
+  status) status ;;
+  check)  exec bash "$ROOT/tests/run.sh" ;;
+  apply)  shift || true; exec bash "$ROOT/install.sh" --apply "$@" ;;
+  list)   exec bash "$ROOT/install.sh" --list ;;
+  -h|--help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac
