@@ -1,0 +1,209 @@
+# Troubleshooting index
+
+| Symptom | Likely cause | Section |
+| --- | --- | --- |
+| Wi-Fi drops, high latency, slow DHCP | `wl` powersave | [Wi-Fi](#wi-fi) |
+| Wi-Fi slow but stable (few ms → tens of ms) | 2.4 GHz congestion, not the driver | [Wi-Fi](#wi-fi) |
+| No Wi-Fi after kernel update | DKMS build missing for the kernel | [Wi-Fi](#wi-fi) |
+| Brightness only has 15 coarse steps | `intel_backlight` not registered | [Backlight](#backlight) |
+| Panel dark right after GRUB | `acpi_backlight=native` not accepted | [Backlight](#backlight) |
+| Blank white screen for 10–15 s before the LUKS prompt | legacy BIOS/CSM boot; GRUB is already silent | [Boot time](boot.md) |
+| F1–F12 / media keys swapped | `hid_apple fnmode` | [Keyboard](#keyboard) |
+| Keyboard backlight off after resume | applesmc reset | [Backlight](#backlight) |
+| Tap-to-click / scrolling not working | libinput defaults in XFCE | [Trackpad](#trackpad) |
+| Fan loud, chassis hot at idle | stock fan curve, turbo on battery | [Thermals](#thermals) |
+| Internal mic silent | capture/boost muted | [Audio](#audio) |
+| Webcam missing | uvcvideo not bound | [Webcam](#webcam) |
+| Bluetooth device not pairing | adapter rfkill or service | [Bluetooth](#bluetooth) |
+| Hibernate fails immediately | swap < RAM | [Hibernate](#hibernate) |
+| Wake from suspend needs two presses | USB/PCI wake configuration | [Suspend](#suspend) |
+| Touchpad feel unchanged after install | Xorg defaults need a logout | [Desktop tuning](#desktop-tuning) |
+| Tearing still visible | TearFree needs logout, or a compositor change | [Desktop tuning](#desktop-tuning) |
+| Firefox still uses CPU for video | VA-API prefs not active / no restart | [Desktop tuning](#desktop-tuning) |
+| Night light never turns on | night-light helper not running | [Desktop tuning](#desktop-tuning) |
+| Keyboard backlight stays on | idle helper lacks `video`/udev access | [Desktop tuning](#desktop-tuning) |
+| New Super shortcuts do nothing | xfconf not applied in this session | [Desktop tuning](#desktop-tuning) |
+
+## Wi-Fi
+
+```bash
+nmcli device status
+iw dev wlp2s0 link
+rfkill list wifi
+dkms status | grep -i broadcom
+journalctl -k -b | grep -iE 'wl |brcm|firmware'
+```
+
+- Powersave is already disabled by the repo; verify with
+  `iw dev wlp2s0 get power_save` (needs `iw`, installed by step 10) or
+  `iwconfig wlp2s0` (`Power Management: off`).
+- Slow but stable? Check which band you are on (`iwconfig wlp2s0`). 2.4 GHz
+  channel 2 here sees ~50 % bad FCS and 30 ms+ latency spikes; 5 GHz gives
+  ~1 ms RTT. Prefer the 5 GHz AP and give its profile a higher
+  `connection.autoconnect-priority` — numbers in [wifi.md](wifi.md).
+- No `installed:` line in `dkms status` → `sudo dkms autoinstall`. Never
+  reboot into a kernel without a working module.
+- Blacklist file removed plus `modprobe brcmsmac` is the emergency fallback;
+  see [wifi.md](wifi.md).
+
+## Backlight
+
+```bash
+ls /sys/class/backlight
+cat /proc/cmdline | tr ' ' '\n' | grep acpi_backlight
+journalctl -k -b | grep -i backlight
+```
+
+- Only `acpi_video0` → the GRUB parameter is not active yet (reboot) or the
+  edit did not reach `/boot/grub/grub.cfg` (`sudo update-grub`).
+- Panel dark at boot: at the GRUB menu press `e`, remove
+  `acpi_backlight=native`, boot, then:
+  `sudo sed -i 's/ acpi_backlight=native//' /etc/default/grub && sudo update-grub`.
+- Details and the keyboard backlight helper: [backlight.md](backlight.md).
+
+## Keyboard
+
+```bash
+cat /sys/module/hid_apple/parameters/fnmode
+sudo ./install.sh --apply --only input          # FNMODE=1|2|3
+```
+
+- `2` = F1–F12 first, `Fn` for media (repo default).
+- `1` = media keys first, `Fn` for F1–F12 (Apple-like).
+- `3` = kernel auto (what the machine had before this repo).
+- To change permanently: `FNMODE=1 sudo ./install.sh --apply --only input`.
+
+## Trackpad
+
+The `bcm5974` device is handled by libinput. XFCE's **Mouse and Touchpad**
+panel controls tapping, natural scrolling and disable-while-typing. Do not use
+`synclient`/`synaptics` recipes: this Mint release does not run the synaptics
+driver for it.
+
+If the pointer jumps while typing, enable "Disable touchpad while typing" and
+reduce the pointer speed slightly. If the trackpad is missing entirely:
+
+```bash
+lsmod | grep bcm5974
+dmesg | grep -i bcm5974
+```
+
+## Thermals
+
+```bash
+sensors
+cat /sys/devices/platform/applesmc.768/fan1_input
+systemctl status tlp mbpfan
+```
+
+- Fan pinned at 2000 rpm while hot → `mbpfan` not running.
+- Fan loud at idle → raise `low_temp` in `/etc/mbpfan.conf`.
+- Hot at idle on battery → TLP not active, or turbo not disabled
+  (`cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor`).
+- `TC*C` sensors read 80–90 °C on this generation even when `TC0P` is much
+  lower; use `TC0P` and the fan RPM as your reference.
+
+## Audio
+
+Codec is CS4206 (`snd_hda_codec_cirrus`). Analog playback is `CS4206 Analog`.
+
+```bash
+alsamixer -c 0
+pactl list short sinks
+pactl list short sources
+```
+
+- Silent internal mic: `alsamixer` → `F4` (capture) → raise `Capture` and
+  `Internal Mic Boost`, then unmute.
+- Headphones not switching: check `Auto-Mute Mode` in `alsamixer`.
+- HDMI audio appears as a separate PCM and is only usable with a cable.
+
+## Webcam
+
+```bash
+ls /dev/video*
+v4l2-ctl --list-devices        # if v4l-utils is installed
+```
+
+Two nodes are normal (capture + metadata). FaceTime HD is UVC, no extra driver
+or firmware needed.
+
+## Bluetooth
+
+```bash
+rfkill list bluetooth
+systemctl status bluetooth
+bluetoothctl show
+```
+
+The adapter is the Apple BCM2046 (`hci0`). If `hci0` is missing, check
+`dmesg | grep -i bluetooth` and `rfkill unblock bluetooth`.
+
+## Desktop tuning
+
+Touchpad and TearFree live in `/etc/X11/xorg.conf.d/` and are read at X start;
+a logout is not optional. The live `xinput` values only last for the session.
+
+```bash
+ls /etc/X11/xorg.conf.d/40-mba12-touchpad.conf /etc/X11/xorg.conf.d/20-mba12-tearfree.conf
+grep -i tearfree /var/log/Xorg.0.log
+xinput list-props bcm5974 | grep -E 'Accel Speed|Scroll Pixel|Middle Emulation'
+```
+
+If X fails to start after enabling TearFree, switch to a TTY (`Ctrl+Alt+F2`)
+and remove the file:
+
+```bash
+sudo rm /etc/X11/xorg.conf.d/20-mba12-tearfree.conf
+sudo systemctl restart lightdm
+```
+
+Firefox VA-API:
+
+```bash
+vainfo | grep -i 'i965'
+ls ~/.mozilla/firefox/*/user.js
+grep vaapi ~/.mozilla/firefox/*/user.js
+```
+
+The i965 driver is the one that works here (iHD fails on Ivy Bridge). Restart
+Firefox after the prefs are written and check `about:support` → Media.
+
+Night light and the backlight idle helper are autostart entries:
+
+```bash
+ls ~/.config/autostart/
+pgrep -af night-light
+pgrep -a gammastep      # transient: one-shot per state change
+pgrep -af kbd-backlight-idle
+xprintidle          # must exist for the idle helper
+```
+
+If the keyboard backlight never turns off, the helper probably cannot write
+the LED: re-run step 40 (udev rule) and make sure you are in `video`.
+
+Shortcuts are ordinary xfconf keys; check one and re-run step 70:
+
+```bash
+xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super>space'
+xfconf-query -c xfce4-keyboard-shortcuts -p '/xfwm4/custom/<Super>Left'
+```
+
+## Hibernate
+
+`systemctl hibernate` failing with "Not enough swap space" is expected here:
+swap is 1.9 GiB, RAM 7.8 GiB. Grow the swap LV as described in
+[power.md](power.md), then re-run step 50.
+
+## Suspend
+
+```bash
+cat /sys/power/mem_sleep            # expect s2idle [deep]
+journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
+```
+
+- If the machine wakes immediately, a USB device is armed for wakeup:
+  `grep . /sys/bus/usb/devices/*/power/wakeup`.
+- If a key press is required twice, the first press is consumed by the
+  embedded controller; this is a hardware quirk, not a configuration error.
+- After resume, Wi-Fi may take a few seconds to reassociate; `nmcli` shows it.
