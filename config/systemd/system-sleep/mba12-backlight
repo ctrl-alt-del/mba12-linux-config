@@ -1,0 +1,20 @@
+#!/bin/sh
+# Managed by mba12-linux-config.
+# applesmc loses the keyboard backlight level across suspend on this Air.
+# Save it before sleep and restore it afterwards.
+LED=/sys/class/leds/smc::kbd_backlight
+STATE=/run/mba12-kbd-backlight
+
+case "$1" in
+  pre)
+    if [ -r "$LED/brightness" ]; then
+      cat "$LED/brightness" >"$STATE" 2>/dev/null || true
+    fi
+    ;;
+  post)
+    if [ -r "$STATE" ] && [ -w "$LED/brightness" ]; then
+      cat "$STATE" >"$LED/brightness" 2>/dev/null || true
+    fi
+    rm -f "$STATE"
+    ;;
+esac
