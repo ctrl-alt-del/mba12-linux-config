@@ -15,6 +15,7 @@ CORE_PKGS=(
   jq ripgrep fzf tree unzip
   pciutils usbutils lm-sensors smartmontools iw
   wmctrl xprintidle gammastep
+  python3-gi gir1.2-gtk-3.0 python3-cairo pulseaudio-utils
 )
 
 # Power, thermals and backlight control.

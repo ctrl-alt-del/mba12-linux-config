@@ -23,7 +23,7 @@ while IFS= read -r file; do
       sh -n -- "$file" || bad "sh -n $file"
       ;;
   esac
-done < <(find "$ROOT" -type f -not -path '*/.git/*' | sort)
+done < <(find "$ROOT" -type f -not -path '*/.git/*' -not -path '*/.research/*' -not -path '*/__pycache__/*' | sort)
 
 # ---------------------------------------------------------------------------
 section "shellcheck"
@@ -36,6 +36,18 @@ if command -v shellcheck >/dev/null 2>&1; then
   shellcheck -x -S warning "${scripts[@]}" || true
 else
   printf '  shellcheck not installed, skipping (apt install shellcheck)\n'
+fi
+
+# ---------------------------------------------------------------------------
+section "python helpers"
+if ! python3 -c 'import sys; p = sys.argv[1]; compile(open(p, encoding="utf-8").read(), p, "exec")' "$ROOT/bin/mba-osd"; then
+  bad "bin/mba-osd does not compile"
+fi
+if ! NO_AT_BRIDGE=1 "$ROOT/bin/mba-osd" --help >/dev/null 2>&1; then
+  bad "bin/mba-osd --help failed"
+fi
+if ! "$ROOT/bin/mba-volume" --help >/dev/null; then
+  bad "bin/mba-volume --help failed"
 fi
 
 # ---------------------------------------------------------------------------
@@ -105,6 +117,8 @@ done
 [[ -x "$home2/.local/bin/kbd-backlight-idle" ]] || bad "helper not installed: kbd-backlight-idle"
 [[ -x "$home2/.local/bin/night-light" ]] || bad "helper not installed: night-light"
 [[ -x "$home2/.local/bin/mba-config" ]] || bad "helper not installed: mba-config"
+[[ -x "$home2/.local/bin/mba-volume" ]] || bad "helper not installed: mba-volume"
+[[ -x "$home2/.local/bin/mba-osd" ]] || bad "helper not installed: mba-osd"
 
 # The pre-existing file must be preserved in a timestamped backup.
 if ! compgen -G "$home2/.dotfiles-backup-*/.bashrc" >/dev/null; then

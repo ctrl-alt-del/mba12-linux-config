@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# mba-volume - macOS-style volume keys for the default PipeWire/Pulse sink.
+#
+# F10/F11/F12 are bound here by 70-desktop.sh. macOS moves the volume in 16
+# equal steps (6.25%), releases mute when either volume key is pressed, caps
+# at 100%, and shows a HUD. The stock xfce4-pulseaudio-plugin does none of
+# that: it steps by 5%, leaves mute set while raising the level, and allows
+# 150% overdrive.
+#
+# The read-modify-write below is serialized with flock so a held-down key (or
+# two key presses arriving together) cannot lose steps. The HUD is the
+# separate mba-osd daemon, poked through a FIFO in the runtime directory.
+
+set -euo pipefail
+
+BLOCKS=16
+RAW_MAX=65536
+STEP=$((RAW_MAX / BLOCKS))
+RUNDIR="${XDG_RUNTIME_DIR:-/tmp/mba12-$(id -u)}"
+LOCK_FILE="$RUNDIR/mba12-volume.lock"
+OSD_FIFO="$RUNDIR/mba12-osd.fifo"
+
+usage() {
+  cat <<EOF
+Usage: mba-volume up|down|mute|mic-mute|set PERCENT|status
+
+  up            unmute and raise one 1/16 step (6.25%)
+  down          unmute and lower one 1/16 step
+  mute          toggle the sink mute
+  mic-mute      toggle the default microphone mute
+  set PERCENT   set an absolute level, 0-100, rounded to a 1/16 step
+  status        print "N% muted=yes|no blocks=N/16"
+
+Options:
+  -h, --help    show this help and exit
+  --no-osd      do not show the on-screen HUD (also MBA_NO_OSD=1)
+
+The level is capped at 100%. The volume keys unmute first, so pressing up
+while muted both restores sound and raises the level.
+EOF
+}
+
+die() { printf 'mba-volume: %s\n' "$*" >&2; exit 1; }
+
+# Pull --no-osd out of the argument list, then parse the single action.
+args=()
+for arg in "$@"; do
+  if [[ "$arg" == "--no-osd" ]]; then
+    export MBA_NO_OSD=1
+  else
+    args+=("$arg")
+  fi
+done
+set -- "${args[@]}"
+
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+  up|down|mute|mic-mute|status)
+    action="$1"
+    shift
+    ;;
+  set)
+    action="set"
+    shift
+    want_percent="${1:-}"
+    shift || true
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+(($# == 0)) || { usage >&2; exit 2; }
+
+if [[ "$action" == "set" ]]; then
+  [[ -n "$want_percent" ]] || { usage >&2; exit 2; }
+  [[ "$want_percent" =~ ^[0-9]+$ ]] || die "invalid percentage: $want_percent"
+  ((want_percent >= 0 && want_percent <= 100)) || die "percentage must be 0..100"
+fi
+
+command -v pactl >/dev/null 2>&1 || die "pactl not found (install pulseaudio-utils)"
+[[ -d "$RUNDIR" && -w "$RUNDIR" ]] || die "runtime directory not writable: $RUNDIR"
+
+# ---------------------------------------------------------------------------
+# Read the sink in raw units. Raw units avoid rounding through pactl's percent
+# strings and make the 16 steps exact (65536 / 16 = 4096).
+raw=0
+muted=no
+blocks=0
+percent=0
+
+read_state() {
+  local volume mute parsed
+  if ! volume="$(LC_ALL=C pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null)"; then
+    die "no default audio sink (is PipeWire/PulseAudio running?)"
+  fi
+  if ! mute="$(LC_ALL=C pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null)"; then
+    die "no default audio sink (is PipeWire/PulseAudio running?)"
+  fi
+
+  # "Volume: front-left: 32768 /  50% / -18.06 dB, ..." -> 32768. The first
+  # channel is enough; the helper always sets all channels to the same value.
+  parsed="$(printf '%s\n' "$volume" |
+    sed -n 's/^Volume:[[:space:]]*[^:]*:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*\/.*/\1/p')"
+  parsed="${parsed%%$'\n'*}"
+  [[ -n "$parsed" ]] || die "could not parse the sink volume: $volume"
+  raw="$parsed"
+
+  muted=no
+  case "$mute" in
+    *yes*) muted=yes ;;
+  esac
+
+  # Round to the nearest block: 50% is exactly block 8, 56.25% block 9.
+  blocks=$(( (raw + STEP / 2) / STEP ))
+  if ((blocks > BLOCKS)); then
+    blocks=$BLOCKS
+  elif ((blocks < 0)); then
+    blocks=0
+  fi
+  percent=$(( (raw * 100 + RAW_MAX / 2) / RAW_MAX ))
+}
+
+lock() {
+  exec 9>"$LOCK_FILE"
+  flock -w 2 9 || die "another volume change is stuck"
+}
+
+unlock() {
+  flock -u 9
+}
+
+unmute() {
+  if [[ "$muted" == "yes" ]]; then
+    LC_ALL=C pactl set-sink-mute @DEFAULT_SINK@ 0 >/dev/null ||
+      die "could not unmute the default sink"
+    muted=no
+  fi
+}
+
+set_blocks() {
+  local b="$1"
+  if ((b < 0)); then
+    b=0
+  elif ((b > BLOCKS)); then
+    b=$BLOCKS
+  fi
+  LC_ALL=C pactl set-sink-volume @DEFAULT_SINK@ "$((b * STEP))" >/dev/null ||
+    die "could not set the sink volume"
+}
+
+# ---------------------------------------------------------------------------
+# HUD: prefer the resident daemon. If it is not running, start it with
+# --show; the daemon reads the sink itself, so a lost FIFO byte is harmless.
+notify_osd() {
+  if [[ -n "${MBA_NO_OSD:-}" ]]; then
+    return 0
+  fi
+  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    return 0
+  fi
+
+  if [[ -p "$OSD_FIFO" ]] && command -v timeout >/dev/null 2>&1; then
+    if timeout 0.2 bash -c 'printf . > "$1"' _ "$OSD_FIFO" 2>/dev/null; then
+      return 0
+    fi
+  fi
+
+  local osd
+  osd="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/mba-osd"
+  if [[ ! -x "$osd" ]]; then
+    osd="$(command -v mba-osd 2>/dev/null || true)"
+  fi
+  if [[ -z "$osd" || ! -x "$osd" ]]; then
+    return 0
+  fi
+
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$osd" --show </dev/null >/dev/null 2>&1 &
+  else
+    nohup "$osd" --show </dev/null >/dev/null 2>&1 &
+  fi
+}
+
+# ---------------------------------------------------------------------------
+
+case "$action" in
+  status)
+    read_state
+    printf '%d%% muted=%s blocks=%d/%d\n' "$percent" "$muted" "$blocks" "$BLOCKS"
+    exit 0
+    ;;
+  mic-mute)
+    LC_ALL=C pactl set-source-mute @DEFAULT_SOURCE@ toggle >/dev/null ||
+      die "could not toggle the default microphone mute"
+    exit 0
+    ;;
+  mute)
+    lock
+    read_state
+    if [[ "$muted" == "yes" ]]; then
+      LC_ALL=C pactl set-sink-mute @DEFAULT_SINK@ 0 >/dev/null ||
+        die "could not unmute the default sink"
+    else
+      LC_ALL=C pactl set-sink-mute @DEFAULT_SINK@ 1 >/dev/null ||
+        die "could not mute the default sink"
+    fi
+    unlock
+    ;;
+  set)
+    lock
+    read_state
+    unmute
+    set_blocks "$(( (want_percent * BLOCKS + 50) / 100 ))"
+    unlock
+    ;;
+  up)
+    lock
+    read_state
+    unmute
+    set_blocks "$((blocks + 1))"
+    unlock
+    ;;
+  down)
+    lock
+    read_state
+    unmute
+    set_blocks "$((blocks - 1))"
+    unlock
+    ;;
+esac
+
+notify_osd

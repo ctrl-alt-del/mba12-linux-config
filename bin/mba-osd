@@ -1,0 +1,529 @@
+#!/usr/bin/env python3
+"""mba-osd - macOS-style on-screen volume HUD for the mba12 setup.
+
+The daemon owns a small always-resident GTK window and listens on a FIFO in
+the user runtime directory. `mba-volume` pokes that FIFO after changing the
+sink; the daemon re-reads PipeWire itself, so it always displays the state
+that actually landed. A transient FIFO byte can never leave the HUD showing
+an old level.
+
+The look follows the classic macOS volume overlay (2001-2023): a translucent
+dark rounded square in the middle of the screen, a white speaker, and 16
+segments. When muted, the segments are replaced by the word "Mute" and the
+speaker is struck through. It holds for a moment, then fades out.
+
+This is deliberately not a notification: xfce4-notifyd draws a large white
+bubble in the corner, which is the opposite of the macOS HUD.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import math
+import os
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+
+import cairo
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+BLOCKS = 16
+RAW_MAX = 65536
+STEP = RAW_MAX // BLOCKS
+
+WINDOW_SIZE = 176
+CORNER_RADIUS = 24.0
+BACKGROUND = (0.06, 0.06, 0.07)
+BACKGROUND_ALPHA = 0.82
+
+ICON_SIZE = 56
+BLOCKS_WIDTH = 144.0
+BLOCK_HEIGHT = 14.0
+BLOCK_GAP = 3.0
+BLOCK_WIDTH = (BLOCKS_WIDTH - BLOCK_GAP * (BLOCKS - 1)) / BLOCKS
+
+HOLD_MS = 1500
+FADE_STEPS = 12
+FADE_INTERVAL_MS = 20
+
+PACTL = shutil.which("pactl") or "/usr/bin/pactl"
+RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/mba12-{os.getuid()}"
+LOCK_PATH = os.path.join(RUNTIME_DIR, "mba12-osd.lock")
+FIFO_PATH = os.path.join(RUNTIME_DIR, "mba12-osd.fifo")
+
+CSS = b"""
+window { background-color: transparent; }
+window, label, image { color: #ffffff; }
+label { font-size: 17px; }
+"""
+
+
+# ---------------------------------------------------------------------------
+# Audio state
+
+
+def read_volume() -> tuple[int, bool] | None:
+    """Return (filled blocks, muted) for the default sink, or None."""
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"
+    try:
+        volume = subprocess.run(
+            [PACTL, "get-sink-volume", "@DEFAULT_SINK@"],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=2,
+        )
+        mute = subprocess.run(
+            [PACTL, "get-sink-mute", "@DEFAULT_SINK@"],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if volume.returncode != 0 or mute.returncode != 0:
+        return None
+
+    match = re.search(r"^\s*Volume:.*?:\s*(\d+)\s*/", volume.stdout, re.MULTILINE)
+    if not match:
+        return None
+    raw = int(match.group(1))
+    filled = min(BLOCKS, max(0, (raw + STEP // 2) // STEP))
+    muted = "yes" in mute.stdout.lower()
+    return filled, muted
+
+
+# ---------------------------------------------------------------------------
+# Drawing helpers
+
+
+def rounded_rect(cr, x: float, y: float, width: float, height: float, radius: float) -> None:
+    radius = max(0.0, min(radius, width / 2.0, height / 2.0))
+    if radius == 0:
+        cr.rectangle(x, y, width, height)
+        return
+    cr.new_sub_path()
+    cr.arc(x + width - radius, y + radius, radius, -math.pi / 2.0, 0)
+    cr.arc(x + width - radius, y + height - radius, radius, 0, math.pi / 2.0)
+    cr.arc(x + radius, y + height - radius, radius, math.pi / 2.0, math.pi)
+    cr.arc(x + radius, y + radius, radius, math.pi, 3.0 * math.pi / 2.0)
+    cr.close_path()
+
+
+class Background(Gtk.DrawingArea):
+    """Fills the window with the HUD's rounded, translucent background."""
+
+    def __init__(self, alpha: float, radius: float):
+        super().__init__()
+        # Draw on the toplevel's RGBA surface. A separate child GdkWindow
+        # would be opaque, hiding the desktop behind the HUD.
+        self.set_has_window(False)
+        self.alpha = alpha
+        self.radius = radius
+        self.set_size_request(WINDOW_SIZE, WINDOW_SIZE)
+        self.connect("draw", self._draw)
+
+    def _draw(self, widget: Gtk.Widget, cr) -> bool:
+        width = widget.get_allocated_width()
+        height = widget.get_allocated_height()
+        cr.set_source_rgba(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], self.alpha)
+        rounded_rect(cr, 0, 0, width, height, self.radius)
+        cr.fill()
+        return False
+
+
+class Blocks(Gtk.DrawingArea):
+    """The 16 volume segments, drawn white over the dark background."""
+
+    def __init__(self):
+        super().__init__()
+        self.set_has_window(False)
+        self.filled = 0
+        self.set_size_request(int(BLOCKS_WIDTH), int(BLOCK_HEIGHT + 6))
+        self.connect("draw", self._draw)
+
+    def set_filled(self, filled: int) -> None:
+        filled = min(BLOCKS, max(0, filled))
+        if filled != self.filled:
+            self.filled = filled
+            self.queue_draw()
+
+    def _draw(self, widget: Gtk.Widget, cr) -> bool:
+        width = widget.get_allocated_width()
+        height = widget.get_allocated_height()
+        x0 = (width - BLOCKS_WIDTH) / 2.0
+        y0 = (height - BLOCK_HEIGHT) / 2.0
+        for i in range(BLOCKS):
+            if i < self.filled:
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.95)
+            else:
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.20)
+            rounded_rect(
+                cr,
+                x0 + i * (BLOCK_WIDTH + BLOCK_GAP),
+                y0,
+                BLOCK_WIDTH,
+                BLOCK_HEIGHT,
+                2.0,
+            )
+            cr.fill()
+        return False
+
+
+# ---------------------------------------------------------------------------
+# HUD
+
+
+class Hud:
+    def __init__(self):
+        screen = Gdk.Screen.get_default()
+        if screen is None:
+            raise RuntimeError("no X11/Wayland screen")
+        self.screen = screen
+        self.composited = bool(screen.is_composited())
+        visual = screen.get_rgba_visual()
+        self.transparent = self.composited and visual is not None
+
+        self.window = Gtk.Window()
+        self.window.set_title("mba-osd")
+        self.window.set_decorated(False)
+        self.window.set_resizable(False)
+        self.window.set_skip_taskbar_hint(True)
+        self.window.set_skip_pager_hint(True)
+        self.window.set_keep_above(True)
+        self.window.set_accept_focus(False)
+        self.window.set_focus_on_map(False)
+        self.window.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        self.window.set_app_paintable(True)
+        self.window.set_size_request(WINDOW_SIZE, WINDOW_SIZE)
+        if self.transparent:
+            self.window.set_visual(visual)
+        self.window.connect("draw", self._clear_window)
+        self.window.connect("destroy", lambda *_: Gtk.main_quit())
+
+        self.background = Background(
+            BACKGROUND_ALPHA if self.transparent else 1.0,
+            CORNER_RADIUS if self.transparent else 0.0,
+        )
+
+        self.icon = Gtk.Image()
+        self.icon.set_pixel_size(ICON_SIZE)
+        self.icon_name = ""
+        self.blocks = Blocks()
+        self.mute_label = Gtk.Label(label="Mute")
+        self.mute_label.set_size_request(int(BLOCKS_WIDTH), int(BLOCK_HEIGHT + 6))
+        self.mute_label.set_halign(Gtk.Align.CENTER)
+        self.mute_label.set_valign(Gtk.Align.CENTER)
+        self.mute_label.hide()
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.stack.add_named(self.blocks, "blocks")
+        self.stack.add_named(self.mute_label, "mute")
+        self.stack.set_visible_child_name("blocks")
+
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.content.set_halign(Gtk.Align.CENTER)
+        self.content.set_valign(Gtk.Align.CENTER)
+        self.content.pack_start(self.icon, False, False, 0)
+        self.content.pack_start(self.stack, False, False, 0)
+
+        self.overlay = Gtk.Overlay()
+        self.overlay.add(self.background)
+        self.overlay.add_overlay(self.content)
+        self.window.add(self.overlay)
+
+        # Show the children now so the first key press only has to map the
+        # already-realized toplevel. Gtk.Stack manages the two pages.
+        self.background.show()
+        self.icon.show()
+        self.blocks.show()
+        self.stack.show()
+        self.content.show()
+        self.overlay.show()
+
+        self.hide_source: int | None = None
+        self.fade_source: int | None = None
+        self.fade_step = 0
+        self._update(0, False)
+
+    # -- window painting ----------------------------------------------------
+
+    def _clear_window(self, widget: Gtk.Widget, cr) -> bool:
+        # Transparent corners require clearing the backing store, not just
+        # painting the rounded rect over whatever was there before.
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        return False
+
+    # -- state --------------------------------------------------------------
+
+    def _theme_icon(self, name: str) -> str:
+        theme = Gtk.IconTheme.get_default()
+        if theme is not None and theme.has_icon(name):
+            return name
+        if theme is not None and theme.has_icon("audio-volume-high"):
+            return "audio-volume-high"
+        return name
+
+    def _set_icon(self, name: str) -> None:
+        name = self._theme_icon(name)
+        if name == self.icon_name:
+            return
+        self.icon.set_from_icon_name(name, Gtk.IconSize.DIALOG)
+        self.icon.set_pixel_size(ICON_SIZE)
+        self.icon_name = name
+
+    def _update(self, filled: int, muted: bool) -> None:
+        if muted:
+            self.stack.set_visible_child_name("mute")
+            self.mute_label.show()
+            self.blocks.hide()
+            self._set_icon("audio-volume-muted-symbolic")
+            return
+
+        self.stack.set_visible_child_name("blocks")
+        self.mute_label.hide()
+        self.blocks.show()
+        self.blocks.set_filled(filled)
+        if filled == 0:
+            # 0% is not the same as muted: keep a speaker (one wave) instead of
+            # the crossed-out mute icon, or the HUD looks muted at zero.
+            self._set_icon("audio-volume-low-symbolic")
+        elif filled <= 5:
+            self._set_icon("audio-volume-low-symbolic")
+        elif filled <= 11:
+            self._set_icon("audio-volume-medium-symbolic")
+        else:
+            self._set_icon("audio-volume-high-symbolic")
+
+    # -- placement / timing -------------------------------------------------
+
+    def _position(self) -> None:
+        display = Gdk.Display.get_default()
+        if display is None:
+            return
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        if monitor is None:
+            return
+        geometry = monitor.get_geometry()
+        x = geometry.x + (geometry.width - WINDOW_SIZE) // 2
+        y = geometry.y + (geometry.height - WINDOW_SIZE) // 2
+        self.window.move(x, y)
+
+    def _after_map(self) -> bool:
+        # Some window managers only apply a move hint once the window is
+        # mapped; repeat it here, and make the HUD click-through like the
+        # real overlay.
+        self._position()
+        gdk_window = self.window.get_window()
+        if gdk_window is not None:
+            try:
+                gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)
+            except Exception:
+                pass
+        return False
+
+    def _cancel_timers(self) -> None:
+        for attr in ("hide_source", "fade_source"):
+            source = getattr(self, attr)
+            if source is not None:
+                GLib.source_remove(source)
+                setattr(self, attr, None)
+
+    def _begin_fade(self) -> bool:
+        self.hide_source = None
+        if not self.transparent:
+            self.window.hide()
+            return False
+        self.fade_step = FADE_STEPS
+        self.fade_source = GLib.timeout_add(FADE_INTERVAL_MS, self._fade_tick)
+        return False
+
+    def _fade_tick(self) -> bool:
+        self.fade_step -= 1
+        self.window.set_opacity(max(0.0, self.fade_step / FADE_STEPS))
+        if self.fade_step <= 0:
+            self.fade_source = None
+            self.window.hide()
+            self.window.set_opacity(1.0)
+            return False
+        return True
+
+    def show_volume(self) -> None:
+        state = read_volume()
+        if state is None:
+            return
+        filled, muted = state
+        self._update(filled, muted)
+
+        self._cancel_timers()
+        self.window.set_opacity(1.0)
+        self._position()
+        self.window.show()
+        GLib.idle_add(self._after_map)
+        self.hide_source = GLib.timeout_add(HOLD_MS, self._begin_fade)
+
+
+# ---------------------------------------------------------------------------
+# Daemon plumbing
+
+
+def open_lock() -> int | None:
+    try:
+        os.makedirs(RUNTIME_DIR, mode=0o700, exist_ok=True)
+    except OSError:
+        return None
+    try:
+        fd = os.open(LOCK_PATH, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError:
+        return None
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def signal_existing() -> bool:
+    try:
+        fd = os.open(FIFO_PATH, os.O_WRONLY | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        os.write(fd, b"x")
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+    return True
+
+
+def ensure_fifo() -> int | None:
+    try:
+        if os.path.exists(FIFO_PATH) and not stat.S_ISFIFO(os.stat(FIFO_PATH).st_mode):
+            os.unlink(FIFO_PATH)
+        if not os.path.exists(FIFO_PATH):
+            os.mkfifo(FIFO_PATH, 0o600)
+        return os.open(FIFO_PATH, os.O_RDWR | os.O_NONBLOCK)
+    except OSError:
+        return None
+
+
+class Daemon:
+    def __init__(self, show: bool):
+        self.show_initial = show
+        self.lock_fd: int | None = None
+        self.fifo_fd: int | None = None
+        self.hud: Hud | None = None
+
+    def run(self) -> int:
+        self.lock_fd = open_lock()
+        if self.lock_fd is None:
+            if self.show_initial:
+                signal_existing()
+            return 0
+
+        self.fifo_fd = ensure_fifo()
+        if self.fifo_fd is None:
+            self.close()
+            return 1
+
+        Gtk.init([])
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+
+        self.hud = Hud()
+        GLib.io_add_watch(self.fifo_fd, GLib.IO_IN, self._on_fifo)
+
+        if self.show_initial:
+            GLib.idle_add(self._initial_show)
+
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, self._quit)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self._quit)
+        Gtk.main()
+        self.close()
+        return 0
+
+    def _initial_show(self) -> bool:
+        if self.hud is not None:
+            self.hud.show_volume()
+        return False
+
+    def _on_fifo(self, fd: int, condition) -> bool:
+        try:
+            while os.read(fd, 4096):
+                pass
+        except BlockingIOError:
+            pass
+        except OSError:
+            return False
+        if condition & GLib.IO_IN and self.hud is not None:
+            self.hud.show_volume()
+        return True
+
+    def _quit(self, *_args) -> bool:
+        Gtk.main_quit()
+        return False
+
+    def close(self) -> None:
+        if self.fifo_fd is not None:
+            try:
+                os.close(self.fifo_fd)
+            except OSError:
+                pass
+            self.fifo_fd = None
+        try:
+            if os.path.exists(FIFO_PATH):
+                os.unlink(FIFO_PATH)
+        except OSError:
+            pass
+        if self.lock_fd is not None:
+            try:
+                os.close(self.lock_fd)
+            except OSError:
+                pass
+            self.lock_fd = None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="macOS-style volume HUD for the mba12 setup",
+    )
+    parser.add_argument(
+        "--show",
+        action="store_true",
+        help="show the HUD now, then stay resident",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="start resident without showing anything (autostart)",
+    )
+    args = parser.parse_args()
+    if args.show and args.quiet:
+        parser.error("--show and --quiet are mutually exclusive")
+
+    return Daemon(show=args.show).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

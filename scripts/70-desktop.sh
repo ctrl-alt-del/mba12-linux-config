@@ -61,6 +61,31 @@ else
   warn "$HOME/.local/bin/kbd-backlight missing; run --only dotfiles before desktop"
 fi
 
+# --- volume keys -----------------------------------------------------------
+# The panel plugin binds XF86Audio* through keybinder, not xfconf, so it has
+# to release them before xfsettingsd can use our helper. Its shortcuts are a
+# single all-or-nothing switch, hence the mic-mute key is rebound below too.
+# Do not release them unless the helper is installed: on a desktop-only run
+# that would leave the machine with no working volume keys at all.
+audio_plugin="$(as_user xfconf-query -c xfce4-panel -l 2>/dev/null |
+  sed -n 's#^/plugins/\(plugin-[0-9]\+\)/enable-keyboard-shortcuts$#\1#p' | head -n1 || true)"
+if [[ -x "$HOME/.local/bin/mba-volume" ]]; then
+  if [[ -n "$audio_plugin" ]]; then
+    xfconf_set xfce4-panel "/plugins/$audio_plugin/enable-keyboard-shortcuts" bool false
+    # The panel slider/scroll must not overdrive the sink to 150%.
+    xfconf_set xfce4-panel "/plugins/$audio_plugin/volume-max" uint 100
+  else
+    warn "xfce4-pulseaudio-plugin not found; its keys may still be grabbed"
+  fi
+  keybind '/commands/custom/XF86AudioRaiseVolume' "$HOME/.local/bin/mba-volume up"
+  keybind '/commands/custom/XF86AudioLowerVolume' "$HOME/.local/bin/mba-volume down"
+  keybind '/commands/custom/XF86AudioMute'        "$HOME/.local/bin/mba-volume mute"
+  keybind '/commands/custom/XF86AudioMicMute'     "$HOME/.local/bin/mba-volume mic-mute"
+else
+  warn "$HOME/.local/bin/mba-volume missing; run --only dotfiles before desktop"
+  warn "leaving the panel plugin's volume keys enabled"
+fi
+
 # --- font scaling ----------------------------------------------------------
 # The 11" panel is ~141 PPI; 110 DPI is a moderate bump over the 96 default.
 xfconf_set xsettings /Xft/DPI int 112640
@@ -154,6 +179,23 @@ NoDisplay=true
 EOF
 else
   warn "kbd-backlight-idle not installed yet; run --only dotfiles first"
+fi
+
+# --- volume HUD daemon -----------------------------------------------------
+# Resident so the first key press only maps an already-warm GTK window; the
+# helper also starts it on demand if autostart has not run yet.
+if [[ -x "$HOME/.local/bin/mba-osd" ]]; then
+  install_user_file "$HOME/.config/autostart/mba12-osd.desktop" 0644 <<EOF
+[Desktop Entry]
+Type=Application
+Name=Volume HUD
+Comment=macOS-style volume overlay (mba12-linux-config)
+Exec=$HOME/.local/bin/mba-osd --quiet
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+else
+  warn "mba-osd not installed yet; run --only dotfiles first"
 fi
 
 info "user settings take effect in the running session now; autostart entries at next login"

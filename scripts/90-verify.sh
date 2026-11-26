@@ -51,6 +51,24 @@ check "hid_apple fnmode matches config" '[[ -f /etc/modprobe.d/mba12-hid-apple.c
 check "trackpad driver bcm5974 loaded" 'lsmod | grep -q "^bcm5974"'
 check "audio codec is CS4206" 'grep -q "Cirrus Logic CS4206" /proc/asound/card0/codec#0 2>/dev/null'
 
+# --- volume keys and HUD ---------------------------------------------------
+check "helper mba-volume on PATH" 'command -v mba-volume >/dev/null'
+check "helper mba-osd on PATH" 'command -v mba-osd >/dev/null'
+check "volume HUD autostart installed" '[[ -f "$HOME/.config/autostart/mba12-osd.desktop" ]]'
+audio_plugin="$(as_user xfconf-query -c xfce4-panel -l 2>/dev/null |
+  sed -n 's#^/plugins/\(plugin-[0-9]\+\)/enable-keyboard-shortcuts$#\1#p' | head -n1 || true)"
+if [[ -n "$audio_plugin" ]]; then
+  audio_prop() { as_user xfconf-query -c xfce4-panel -p "/plugins/$audio_plugin/$1" 2>/dev/null || true; }
+  check "pulseaudio plugin volume keys released" '[[ "$(audio_prop enable-keyboard-shortcuts)" == "false" ]]'
+  check "pulseaudio plugin volume capped at 100%" '[[ "$(audio_prop volume-max)" == "100" ]]'
+else
+  vwarn "xfce4-pulseaudio-plugin not found; volume keys are not managed"
+fi
+check "volume-up key bound to mba-volume" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86AudioRaiseVolume" 2>/dev/null)" == *"/mba-volume up" ]]'
+check "volume-down key bound to mba-volume" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86AudioLowerVolume" 2>/dev/null)" == *"/mba-volume down" ]]'
+check "mute key bound to mba-volume" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86AudioMute" 2>/dev/null)" == *"/mba-volume mute" ]]'
+check "mic-mute key bound to mba-volume" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86AudioMicMute" 2>/dev/null)" == *"/mba-volume mic-mute" ]]'
+
 # --- power -----------------------------------------------------------------
 check "sleep state is deep" '[[ "$(mem_sleep_mode)" == "deep" ]]'
 check "TLP is active" 'systemctl is-active --quiet tlp'

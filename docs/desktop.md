@@ -21,6 +21,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Firefox | VA-API | on (i965) |
 | Night light | clock-based helper | 20:00–07:00, 4000 K |
 | Keyboard light | idle off | 60 s |
+| Volume keys | HUD + 16 steps | unmute on up/down, cap 100% |
 
 ## Idle and lid policy
 
@@ -140,6 +141,64 @@ the existing `Super+E/P/R` bindings:
 `xfce4-keyboard-shortcuts` channel.
 
 `Super+Space` does not clash with the fcitx5 default (`Ctrl+Space`).
+
+## Volume keys and HUD
+
+The XFCE panel's pulseaudio plugin grabs `XF86Audio*` through keybinder, not
+through `xfce4-keyboard-shortcuts`, so it owns the keys even though no shortcut
+entry is visible. Step 70 disables that one switch and rebinds the keys through
+`xfsettingsd`:
+
+| Keys | Action |
+| --- | --- |
+| `F11` / `XF86AudioLowerVolume` | unmute, then lower one 1/16 step |
+| `F12` / `XF86AudioRaiseVolume` | unmute, then raise one 1/16 step |
+| `F10` / `XF86AudioMute` | toggle sink mute |
+| `XF86AudioMicMute` | toggle the default microphone mute |
+
+`mba-volume` uses exactly 16 steps (6.25% each), never exceeds 100%, and
+unmutes on either volume key. That last part is the macOS behaviour: pressing
+up while muted restores sound and raises the level in one press. The panel
+slider and scroll wheel are capped at 100% through the plugin's `volume-max`.
+
+`mba-osd` is a small resident GTK3 daemon. It draws a 176×176 translucent
+rounded HUD in the centre of the screen, with a speaker icon and 16 white
+blocks; the mute state replaces the blocks with `Mute`. The HUD holds for
+1.5 s and fades when the compositor supports it. It is autostarted with
+`mba12-osd.desktop`; if it is not running yet, `mba-volume` starts it on the
+first key press.
+
+Useful checks:
+
+```bash
+mba-volume status                  # 56% muted=no blocks=9/16
+mba-volume set 40                  # absolute, rounded to a 1/16 step
+mba-volume mute
+MBA_NO_OSD=1 mba-volume up         # change volume without the HUD
+pgrep -af mba-osd
+```
+
+The helper is `~/.local/bin/mba-volume`; `mba-osd` is the daemon beside it.
+The shortcut values are ordinary `/commands/custom/XF86Audio*` entries in
+`xfce4-keyboard-shortcuts`.
+
+To revert to the panel plugin's built-in keys, re-enable its shortcuts, remove
+the custom entries, and drop the HUD autostart:
+
+```bash
+xfconf-query -c xfce4-panel -p /plugins/plugin-12/enable-keyboard-shortcuts -s true
+for key in XF86AudioRaiseVolume XF86AudioLowerVolume XF86AudioMute XF86AudioMicMute; do
+  xfconf-query -c xfce4-keyboard-shortcuts -r -p "/commands/custom/$key"
+done
+rm ~/.config/autostart/mba12-osd.desktop
+```
+
+`plugin-12` is the pulseaudio plugin on this install; if the panel layout
+changes, find the plugin with:
+
+```bash
+xfconf-query -c xfce4-panel -l | grep enable-keyboard-shortcuts
+```
 
 ## Font scaling
 

@@ -119,6 +119,31 @@ pactl list short sources
 - Headphones not switching: check `Auto-Mute Mode` in `alsamixer`.
 - HDMI audio appears as a separate PCM and is only usable with a cable.
 
+Volume keys or the HUD not working:
+
+```bash
+mba-volume status
+pgrep -af mba-osd
+mba-osd --show
+xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/XF86AudioRaiseVolume
+xfconf-query -c xfce4-panel -p /plugins/plugin-12/enable-keyboard-shortcuts
+```
+
+- No key action at all: `mba-volume` must be executable in `~/.local/bin`,
+  the custom `/commands/custom/XF86Audio*` entries must exist, and the
+  pulseaudio plugin's `enable-keyboard-shortcuts` must be `false`. Re-run
+  `install.sh --only dotfiles` and then `--only desktop` if the helpers are
+  missing.
+- Volume changes by two steps per press: the panel plugin still owns the
+  keys; set `enable-keyboard-shortcuts` to `false`.
+- Volume changes but no HUD: run `mba-osd --show` in a terminal and check for
+  GTK/PulseAudio errors; `pactl info` must work. `MBA_NO_OSD=1` is only for
+  intentional silent operation.
+- HUD stuck or duplicated: `pkill mba-osd`, then press a volume key or run
+  `mba-osd --quiet` to restart it.
+- Restore the old panel-plugin behaviour: see
+  [desktop.md](desktop.md#volume-keys-and-hud).
+
 ## Webcam
 
 ```bash
