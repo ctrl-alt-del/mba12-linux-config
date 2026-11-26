@@ -2,7 +2,8 @@
 
 Chip: `14e4:4353`, 2×2 802.11a/b/g/n (2.4 + 5 GHz), subsystem `106b:00e9`
 (Apple AirPort Extreme). On this install it is driven by **`wl`** from
-`broadcom-sta-dkms` 6.30.223.271, built through DKMS for 6.14.0-37-generic.
+`broadcom-sta-dkms` 6.30.223.271, built through DKMS for the running kernel
+(currently 7.0.0-44-generic).
 
 ## History on this machine
 
@@ -101,7 +102,7 @@ Two caveats baked into the script, learned the hard way:
 
 ```bash
 dkms status | grep -i broadcom
-# broadcom-sta/6.30.223.271, 6.14.0-37-generic, x86_64: installed
+# broadcom-sta/6.30.223.271, 7.0.0-44-generic, x86_64: installed
 ```
 
 - No `installed:` line for the new kernel → `sudo dkms autoinstall`.

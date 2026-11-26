@@ -7,7 +7,7 @@
 | No Wi-Fi after kernel update | DKMS build missing for the kernel | [Wi-Fi](#wi-fi) |
 | Brightness only has 15 coarse steps | `intel_backlight` not registered | [Backlight](#backlight) |
 | Panel dark right after GRUB | `acpi_backlight=native` not accepted | [Backlight](#backlight) |
-| Blank white screen for 10–15 s before the LUKS prompt | legacy BIOS/CSM boot; GRUB is already silent | [Boot time](boot.md) |
+| Blank white screen for 10–15 s before the LUKS prompt (pre-EFI migration) | legacy BIOS/CSM boot; fixed by the EFI migration | [Boot time](boot.md) |
 | F1–F12 / media keys swapped | `hid_apple fnmode` | [Keyboard](#keyboard) |
 | Keyboard backlight off after resume | applesmc reset | [Backlight](#backlight) |
 | Tap-to-click / scrolling not working | libinput defaults in XFCE | [Trackpad](#trackpad) |
@@ -18,7 +18,7 @@
 | Hibernate fails immediately | swap < RAM | [Hibernate](#hibernate) |
 | Wake from suspend needs two presses | USB/PCI wake configuration | [Suspend](#suspend) |
 | Touchpad feel unchanged after install | Xorg defaults need a logout | [Desktop tuning](#desktop-tuning) |
-| Tearing still visible | TearFree needs logout, or a compositor change | [Desktop tuning](#desktop-tuning) |
+| Tearing still visible | TearFree is ignored on this Xorg stack; try a compositor | [Desktop tuning](#desktop-tuning) |
 | Firefox still uses CPU for video | VA-API prefs not active / no restart | [Desktop tuning](#desktop-tuning) |
 | Night light never turns on | night-light helper not running | [Desktop tuning](#desktop-tuning) |
 | Keyboard backlight stays on | idle helper lacks `video`/udev access | [Desktop tuning](#desktop-tuning) |
@@ -150,7 +150,7 @@ grep -i tearfree /var/log/Xorg.0.log
 xinput list-props bcm5974 | grep -E 'Accel Speed|Scroll Pixel|Middle Emulation'
 ```
 
-If X fails to start after enabling TearFree, switch to a TTY (`Ctrl+Alt+F2`)
+If X fails to start after installing the TearFree drop-in, switch to a TTY (`Ctrl+Alt+F2`)
 and remove the file:
 
 ```bash

@@ -21,17 +21,18 @@ boost, not the codec choice.
 ## Storage layout
 
 ```
-sda1   1 MiB  BIOS boot partition
-sda2  513 MiB vfat      (unmounted; EFI-style partition left from macOS)
+sda1   1 MiB  BIOS boot partition (legacy fallback)
+sda2  513 MiB vfat      /boot/efi (ESP: EFI GRUB + Apple firmware files)
 sda3  1.7 GiB ext4      /boot
 sda4  1.9 TiB LUKS      → LVM: vgmint/root (ext4, /) + vgmint/swap_1 (1.9 GiB)
 sdb1  238 GiB LUKS      (second drive, not part of the boot chain)
 ```
 
-`/etc/crypttab` unlocks `sdc4_crypt` by UUID; root is on LVM on top of it.
-Boot is legacy BIOS, so GRUB lives in the 1 MiB BIOS boot partition and
-`/boot` is a plain ext4 filesystem. The unused ESP in `sda2` is only used after
-the optional EFI migration in [boot.md](boot.md).
+`/etc/crypttab` unlocks `sdc4_crypt` by UUID; despite the mapper name, the
+underlying partition is `sda4`. Root is on LVM on top of it. Boot is UEFI:
+the ESP in `sda2` holds the EFI GRUB, `/boot` is a plain ext4 filesystem on
+`sda3`, and the 1 MiB BIOS boot partition in `sda1` is retained as the legacy
+fallback. See [boot.md](boot.md).
 
 ## Battery and thermals
 

@@ -1,5 +1,10 @@
 # Boot time: the white screen before the LUKS prompt
 
+> **Status:** the migration has been applied on this machine. It boots via
+> UEFI (`/sys/firmware/efi` exists and `/boot/efi` is mounted from `sda2`);
+> the legacy entry remains available as a fallback. The diagnosis below records
+> the pre-migration symptom and the procedure that fixed it.
+
 ## Symptom
 
 Power on → blank **white screen for 10–15 s** → LUKS passphrase prompt →
@@ -18,12 +23,12 @@ GRUB and the kernel are not the cause:
 - `systemd-analyze` counts from kernel start, so it cannot see the white
   screen at all: `7.8 s kernel + 15.2 s userspace ≈ 23 s` on this machine.
 
-What is left is the **Apple firmware before it hands control to GRUB**. This
-machine boots through the legacy BIOS/CSM path, but the MacBookAir5,2 is a
-native EFI machine (`CONFIG_EFI=y`, EFI firmware), and `sda2` is an unused
-513 MiB EFI System Partition left over from macOS. Legacy/CSM init on these
-Macs is exactly the "white screen for ~10 s" behaviour, and unlike GRUB it has
-no timeout that can be tuned.
+What is left is the **Apple firmware before it hands control to GRUB**. Before
+the migration, this machine booted through the legacy BIOS/CSM path, but the
+MacBookAir5,2 is a native EFI machine (`CONFIG_EFI=y`, EFI firmware), and `sda2`
+was an unused 513 MiB EFI System Partition left over from macOS. It is now the
+mounted ESP. Legacy/CSM init on these Macs is exactly the "white screen for
+~10 s" behaviour, and unlike GRUB it has no timeout that can be tuned.
 
 Part of the delay may also be the firmware looking for a blessed startup
 volume. Booting through EFI and blessing the EFI entry addresses both
@@ -36,7 +41,7 @@ It changes:
 
 | Where | What |
 | --- | --- |
-| `sda2` (unused ESP) | `EFI/mint/grubx64.efi` + `EFI/mint/grub.cfg` (a stub that finds `/boot` by UUID and loads `/boot/grub/grub.cfg`), and `EFI/BOOT/BOOTX64.EFI` — the fixed path the Apple startup manager lists as **EFI Boot** |
+| `sda2` (ESP) | `EFI/mint/grubx64.efi` + `EFI/mint/grub.cfg` (a stub that finds `/boot` by UUID and loads `/boot/grub/grub.cfg`), and `EFI/BOOT/BOOTX64.EFI` — the fixed path the Apple startup manager lists as **EFI Boot** |
 | `/etc/fstab` | one `UUID=… /boot/efi vfat umask=0077,nofail 0 1` line |
 | packages | `grub-efi-amd64-bin` (GRUB x86_64-efi modules; no shim or signed packages — this machine has no Secure Boot) |
 
@@ -74,8 +79,11 @@ the LUKS prompt drops to a few seconds. `systemd-analyze` does not measure the
 firmware, so its kernel/userspace numbers barely move — measure the white
 screen with a stopwatch, not with `systemd-analyze`.
 
-After the switch, update the now-stale facts in this repo: the `Boot` row in
-`README.md` and the storage table in `docs/hardware.md` still say legacy BIOS.
+After the switch, keep the boot facts in sync: the `Boot` row in `README.md`,
+the storage table in `docs/hardware.md`, the status at the top of this page and
+the white-screen row in `docs/troubleshooting.md` all describe the same boot
+mode. They were updated when this machine switched; update them together if the
+boot mode changes again.
 
 ## If it does not work
 

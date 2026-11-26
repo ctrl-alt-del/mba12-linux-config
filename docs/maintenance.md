@@ -367,8 +367,20 @@ For files installed by the repo itself, use the rollback list in
 [docs/install.md](install.md). For a bad update, boot the previous kernel from
 the GRUB menu or restore a Timeshift snapshot.
 
-## 12. Residual notes from this pass
+## 12. Lessons learned and residual notes
 
+- The white screen was the legacy/CSM boot path; the EFI migration fixed it.
+  If the boot mode changes again, update the `Boot` row in `README.md`, the
+  storage table in `docs/hardware.md`, the status in `docs/boot.md` and the
+  white-screen row in `docs/troubleshooting.md` together.
+- Keep PII out of the repo: use placeholders rather than real usernames, home
+  directories, hostnames, UUIDs, SSIDs, snapshots, coordinates, install
+  timestamps or upstream topology. The regulatory-domain example is `XX`, not
+  a real country code.
+- The local and upstream histories were unrelated. The safe reconciliation is
+  to replay only the local commits onto `origin/main`, verify with
+  `git range-diff` and `make check`, and never force-push; keep a local backup
+  until the result is verified.
 - The `gkr-pam` message came from the greeter session, not from the desktop
   user; do not reset a populated keyring to silence a cosmetic line.
 - Load temperatures on this 17 W Ivy Bridge are high by modern standards; the

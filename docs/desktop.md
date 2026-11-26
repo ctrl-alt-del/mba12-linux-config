@@ -17,7 +17,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Critical battery | Action | shut down (hibernate is unavailable) |
 | Display | `Xft/DPI` | 110 (96 default) |
 | Trackpad | Xorg/libinput options | see below |
-| Rendering | TearFree | on |
+| Rendering | TearFree | installed, but ignored on this Xorg stack |
 | Firefox | VA-API | on (i965) |
 | Night light | clock-based helper | 20:00–07:00, 4000 K |
 | Keyboard light | idle off | 60 s |
@@ -109,11 +109,14 @@ xfconf-query -c xsettings -p /Xft/DPI -s 120
 
 ## TearFree
 
-`/etc/X11/xorg.conf.d/20-mba12-tearfree.conf` enables the modesetting driver's
-`TearFree` option. It removes tearing on scroll and video at a small power
-cost. It only takes effect after a logout/X restart.
+`/etc/X11/xorg.conf.d/20-mba12-tearfree.conf` installs the modesetting driver's
+`TearFree` option. On the current stack Xorg logs
+`(WW) modeset(0): Option "TearFree" is not used`, so the file is harmless but
+does **not** remove tearing. The maintenance pass left it in place rather than
+pretending it works; if tearing matters, try a compositor (`picom`) instead.
+The drop-in only takes effect after a logout/X restart.
 
-If X fails to start after enabling it, switch to a TTY
+If X fails to start after installing it, switch to a TTY
 (`Ctrl+Alt+F2`), log in, and remove the file:
 
 ```bash
