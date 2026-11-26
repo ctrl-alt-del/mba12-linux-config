@@ -91,16 +91,42 @@ and warns if it is missing.
 If resume fails, the machine boots normally but the image is still on swap;
 test with `systemctl hibernate` only when you can afford a cold boot.
 
-## zram
+## zram and earlyoom
 
-`zram-tools` is installed but not configured by this repo. With 8 GiB of RAM
-and `vm.swappiness=10` it is optional; enable it only if you routinely run
-several browsers/IDEs:
+Step 50 configures both:
+
+`/etc/default/zramswap`
+
+```sh
+ALGO=zstd
+PERCENT=25
+PRIORITY=100
+```
+
+`/etc/default/earlyoom`
+
+```sh
+EARLYOOM_ARGS="-m 5 -s 5"
+```
+
+With 8 GiB of RAM, 25 % gives roughly 1.9 GiB of compressed swap in front of
+the 1.9 GiB disk swap. The disk swap remains too small for hibernate, but it is
+useful for cold pages; zram absorbs the short browser/IDE spikes. earlyoom
+asks the kernel to kill the largest process when free RAM and swap both drop
+to 5 %, which is usually better than a desktop-wide OOM freeze. zram is
+RAM-backed and is not counted by the hibernate check: only disk swap can hold
+a hibernation image.
+
+Verify:
 
 ```bash
-sudoedit /etc/default/zramswap     # ALGO=zstd, PERCENT=25
-sudo systemctl restart zramswap
+zramctl
+swapon --show
+systemctl status earlyoom --no-pager
 ```
+
+If you do not want either, disable the service and restore the previous
+`/etc/default/*` file; `docs/install.md` lists the paths.
 
 ## sysctl
 

@@ -1,0 +1,6 @@
+# Managed by mba12-linux-config.
+# 25% of RAM with zstd: enough to absorb browser/IDE spikes in front of the
+# small disk swap, without turning memory pressure into constant compression.
+ALGO=zstd
+PERCENT=25
+PRIORITY=100

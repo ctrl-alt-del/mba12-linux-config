@@ -23,6 +23,7 @@ POWER_PKGS=(
   powertop
   mbpfan
   zram-tools
+  earlyoom
   brightnessctl
 )
 

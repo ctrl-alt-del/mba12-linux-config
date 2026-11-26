@@ -1,0 +1,3 @@
+# Managed by mba12-linux-config.
+# Prefer killing the largest process at 5% free RAM/swap over a desktop freeze.
+EARLYOOM_ARGS="-m 5 -s 5"

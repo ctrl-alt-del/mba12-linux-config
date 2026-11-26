@@ -357,10 +357,16 @@ mem_sleep_mode() {
   printf '%s' "$mode"
 }
 
-swap_device() { swapon --show=NAME --noheadings 2>/dev/null | head -n1; }
+# zram is RAM-backed: it can hold anonymous pages but not a hibernation image.
+# Count only disk/swapfile devices for the hibernate checks and the swap line.
+swap_device() {
+  swapon --show=NAME --noheadings 2>/dev/null | awk '$1 !~ /^\/dev\/zram/ { print; exit }'
+}
 
 mem_total_mb() { awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo; }
-swap_total_mb() { awk '/^SwapTotal:/ { print int($2 / 1024) }' /proc/meminfo; }
+swap_total_mb() {
+  awk 'NR > 1 && $1 !~ /^\/dev\/zram/ { sum += $3 } END { print int(sum / 1024) }' /proc/swaps 2>/dev/null
+}
 
 # print_facts - human-readable inventory used by preflight and status.
 print_facts() {

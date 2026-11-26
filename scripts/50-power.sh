@@ -53,6 +53,39 @@ fi
 install_repo_file config/sysctl.d/99-mba12.conf /etc/sysctl.d/99-mba12.conf 0644
 as_root sysctl --system
 
+# --- zram and OOM guard ----------------------------------------------------
+# The disk swap is too small for hibernate but still useful for cold pages;
+# zram absorbs short spikes, earlyoom avoids a desktop-wide OOM freeze.
+if pkg_installed zram-tools; then
+  install_repo_file config/default/zramswap /etc/default/zramswap 0644
+  as_root systemctl enable zramswap
+  if ((!DRY_RUN)); then
+    as_root systemctl restart zramswap || warn "could not restart zramswap"
+    if systemctl is-active --quiet zramswap; then
+      ok "zramswap active"
+    else
+      warn "zramswap did not start"
+    fi
+  fi
+else
+  info "zram-tools not installed; skipping zram"
+fi
+
+if pkg_installed earlyoom; then
+  install_repo_file config/default/earlyoom /etc/default/earlyoom 0644
+  as_root systemctl enable earlyoom
+  if ((!DRY_RUN)); then
+    as_root systemctl restart earlyoom || warn "could not restart earlyoom"
+    if systemctl is-active --quiet earlyoom; then
+      ok "earlyoom active"
+    else
+      warn "earlyoom did not start"
+    fi
+  fi
+else
+  info "earlyoom not installed; skipping OOM guard"
+fi
+
 # --- hibernation -----------------------------------------------------------
 ram="$(mem_total_mb)"
 swap="$(swap_total_mb)"
