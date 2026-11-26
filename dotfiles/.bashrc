@@ -21,6 +21,12 @@ esac
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
     PATH="$HOME/.local/bin:$PATH"
 fi
+# OpenCode v2 CLI — the official installer drops a native binary (plus an
+# `opencode2` shim) into ~/.opencode/bin.  Keep it below ~/bin and
+# ~/.local/bin so local overrides still win.
+if [[ -d "$HOME/.opencode/bin" && ":$PATH:" != *":$HOME/.opencode/bin:"* ]]; then
+    PATH="$HOME/.opencode/bin:$PATH"
+fi
 if [[ -d "$HOME/bin" && ":$PATH:" != *":$HOME/bin:"* ]]; then
     PATH="$HOME/bin:$PATH"
 fi

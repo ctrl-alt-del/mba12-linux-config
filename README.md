@@ -128,6 +128,7 @@ tests/run.sh            offline checks used by CI
 - [docs/desktop.md](docs/desktop.md) — idle policy, touchpad, shortcuts, VA-API, night light
 - [docs/touchpad-tuning.md](docs/touchpad-tuning.md) — pointer/scroll curve rationale, units, Firefox XInput2
 - [docs/terminal.md](docs/terminal.md) — bash history search, prompt, fzf, tmux
+- [docs/opencode.md](docs/opencode.md) — OpenCode v2: package names, native install, PATH, completions
 - [docs/backlight.md](docs/backlight.md) — panel and keyboard backlight
 - [docs/power.md](docs/power.md) — TLP, fan curve, zram, earlyoom, suspend, hibernate
 - [docs/maintenance.md](docs/maintenance.md) — post-install updates, Timeshift shim, rollback
