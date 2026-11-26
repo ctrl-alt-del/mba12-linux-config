@@ -15,7 +15,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Lid | On battery | suspend (already the case) |
 | Lid | On AC | **left untouched** |
 | Critical battery | Action | shut down (hibernate is unavailable) |
-| Display | `Xft/DPI` | 110 (96 default) |
+| Display | `Xft/DPI` | 96 (stock) |
 | Trackpad | Xorg/libinput options | see below |
 | Rendering | TearFree | installed, but ignored on this Xorg stack |
 | Firefox | VA-API | on (i965) |
@@ -202,12 +202,15 @@ xfconf-query -c xfce4-panel -l | grep enable-keyboard-shortcuts
 
 ## Font scaling
 
-`/Xft/DPI` is set to `112640` (110 × 1024). The panel is ~141 PPI, so 96 DPI
-looks small; 110 is a moderate step that does not break panel layouts. Adjust
-in **Settings → Appearance → Fonts → Custom DPI**, or:
+`/Xft/DPI` is left at the stock `96`. The panel is ~141 PPI, so 110 can be
+used if you prefer larger text, but it was a little too large here. Xfce
+clamps values above 500, so do **not** use the old `110 × 1024 = 112640`
+form here; xfsettingsd would publish a 500 DPI XSETTINGS value and every GTK
+window would render huge. Adjust in **Settings → Appearance → Fonts → Custom
+DPI**, or:
 
 ```bash
-xfconf-query -c xsettings -p /Xft/DPI -s 120
+xfconf-query -c xsettings -p /Xft/DPI -s 96
 ```
 
 ## TearFree

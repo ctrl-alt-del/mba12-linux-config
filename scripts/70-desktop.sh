@@ -87,8 +87,9 @@ else
 fi
 
 # --- font scaling ----------------------------------------------------------
-# The 11" panel is ~141 PPI; 110 DPI is a moderate bump over the 96 default.
-xfconf_set xsettings /Xft/DPI int 112640
+# Keep the stock 96 DPI: 110 looked a little too large on this panel.
+# Raise it in Settings -> Appearance -> Fonts if larger text is wanted.
+xfconf_set xsettings /Xft/DPI int 96
 
 # --- Firefox hardware video decode -----------------------------------------
 firefox_profile_dir() {
