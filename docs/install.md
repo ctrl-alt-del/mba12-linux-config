@@ -46,8 +46,9 @@ reboot is the reliable path.
 
 ## 3b. Log out and back in
 
-The Xorg drop-ins from step 45 (touchpad, TearFree) are read at X start; the
-`xinput` values apply live but the persistent defaults need a fresh session.
+The Xorg drop-ins from step 45 (touchpad, plus the TearFree file that this
+stack logs as "not used") are read at X start; the `xinput` values apply live
+but the persistent touchpad defaults need a fresh session.
 Step 70's `xfconf` settings apply immediately; its autostart entries start at
 the next login.
 
@@ -104,7 +105,10 @@ System files installed by this repo (remove to uninstall):
 /etc/tlp.d/10-mba12.conf
 /etc/mbpfan.conf
 /etc/sysctl.d/99-mba12.conf
+/etc/default/zramswap
+/etc/default/earlyoom
 /etc/initramfs-tools/conf.d/resume        # only if it was written
+/usr/local/bin/timeshift                  # only if you installed the shim
 /etc/X11/xorg.conf.d/40-mba12-touchpad.conf
 /etc/X11/xorg.conf.d/20-mba12-tearfree.conf
 ```
@@ -137,3 +141,9 @@ sudo dkms autoinstall
 If the build fails, do not reboot into the new kernel without a fallback
 (Ethernet/USB tether, or the previous kernel in GRUB). See
 [docs/wifi.md](wifi.md).
+
+## After the first install
+
+The post-install maintenance pass (updates, visible GRUB menu, Timeshift
+workaround, zram/earlyoom verification and rollback) is documented separately
+in [maintenance.md](maintenance.md). It is a runbook, not an automatic step.

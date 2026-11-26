@@ -1,0 +1,10 @@
+#!/bin/sh
+# Managed by mba12-linux-config.
+# Workaround for linuxmint/timeshift#530: Timeshift 25.12.x can segfault in
+# the GLib thread pool during `--check --scripted` (and some --create paths).
+# Force always-malloc for this process; keep /usr/bin/timeshift untouched.
+#
+# Install: sudo install -Dm755 config/timeshift/timeshift-shim /usr/local/bin/timeshift
+# Remove:  sudo rm /usr/local/bin/timeshift
+export G_SLICE=always-malloc
+exec /usr/bin/timeshift "$@"
