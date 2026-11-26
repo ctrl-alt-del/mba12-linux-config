@@ -107,6 +107,24 @@ EOF
 fi
 info "restart Firefox to use it; verify in about:support (Compositing / VA-API)"
 
+# --- Firefox: XInput2 pixel scrolling --------------------------------------
+# Firefox's X11 backend only consumes XInput2 scroll valuators when
+# MOZ_USE_XINPUT2=1 is in its environment. Without it, libinput's smooth
+# deltas become legacy wheel clicks (~3 lines each), even with
+# general.smoothScroll=true. A user-level desktop entry override makes
+# menu/dock launches use it; terminal launches need the variable explicitly.
+ff_desktop_src="/usr/share/applications/firefox.desktop"
+ff_desktop_dst="$HOME/.local/share/applications/firefox.desktop"
+if [[ ! -f "$ff_desktop_src" ]]; then
+  warn "Firefox desktop entry not found; skipping XInput2 scroll override"
+else
+  sed 's|^Exec=firefox|Exec=env MOZ_USE_XINPUT2=1 firefox|' "$ff_desktop_src" |
+    install_user_file "$ff_desktop_dst" 0644
+  if ((!DRY_RUN)) && have update-desktop-database; then
+    as_user update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+  fi
+fi
+
 # --- night light -----------------------------------------------------------
 # Clock-based, no coordinates or geolocation service.
 if [[ -x "$MBA_REPO_ROOT/bin/night-light" ]]; then

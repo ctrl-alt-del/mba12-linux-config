@@ -46,6 +46,9 @@ step is idempotent and reports `unchanged:` for keys that already match.
 
 ## Touchpad
 
+The rationale and unit details are in
+[touchpad-tuning.md](touchpad-tuning.md).
+
 `/etc/X11/xorg.conf.d/40-mba12-touchpad.conf` applies libinput options to the
 `bcm5974` device at X start:
 
@@ -58,8 +61,28 @@ step is idempotent and reports `unchanged:` for keys that already match.
 | `DisableWhileTyping` | true | palm/typing rejection |
 | `ClickMethod` | `clickfinger` | two-finger click = right click |
 | `MiddleEmulation` | true | three-finger click = middle |
-| `AccelSpeed` | 0.2 | slightly faster than the neutral default |
-| `ScrollPixelDistance` | 20 | smoother two-finger scrolling |
+| `AccelProfile` | `custom` | use the macOS-style curve below |
+| `AccelStepMotion` | 2.0 | curve x-spacing, in bcm5974 units/ms |
+| `AccelPointsMotion` | 22 values | pointer gain ~0.25x at slow, ~1.06x at fast |
+| `AccelStepScroll` | 1.0 | scroll curve x-spacing, ~10.8 mm/s per point |
+| `AccelPointsScroll` | 48 values | scroll gain ~0.25x slow, ~0.9x fling |
+| `ScrollPixelDistance` | 20 | scrolling distance; lower = faster (15 was too fast) |
+
+The pointer curve is tuned for this panel, not a generic 1000-dpi mouse.
+bcm5974 is ~92.8 units/mm, while libinput's custom-accel API treats pointer
+y values as 1000-dpi units (`92.8/39.37 ≈ 2.36`), so the stored y values look
+small but produce a physical gain from ~0.25x at 20 mm/s to ~1.06x at
+300+ mm/s. Scroll events are different: the custom scroll filter returns raw
+bcm5974 units, so there the stored y values are the gain times x directly.
+`AccelProfile custom` ignores `AccelSpeed`, so that option is deliberately
+absent; adding it back does nothing. The same profile also owns scrolling:
+without `AccelStepScroll`/`AccelPointsScroll`, libinput's scroll filter falls
+back to 1:1 and two-finger scrolling is roughly 3.7x too fast. The scroll
+curve starts at ~0.25x for slow, precise movement and rises to ~0.9x for a
+fling; it is deliberately capped below the pointer curve.
+
+X11 scroll events are still wheel-sized unless the client consumes XInput2;
+Firefox needs `MOZ_USE_XINPUT2=1` for that (see below).
 
 Step 45 also applies the live equivalents with `xinput`, so the current
 session feels it before you log out. The Xorg file is what survives a reboot.
@@ -67,11 +90,32 @@ session feels it before you log out. The Xorg file is what survives a reboot.
 To tune live:
 
 ```bash
-xinput set-prop bcm5974 "libinput Accel Speed" 0.3
-xinput list-props bcm5974 | grep libinput
+xinput set-prop bcm5974 "libinput Accel Custom Motion Step" 2.0
+xinput set-prop bcm5974 "libinput Accel Custom Motion Points" \
+  0.000 0.216 0.576 1.217 2.037 3.056 4.177 5.348 6.519 7.639 8.659 9.712 \
+  10.696 11.698 12.599 13.498 14.398 15.298 16.198 17.098 17.998 18.898
+xinput set-prop bcm5974 "libinput Accel Custom Scroll Step" 1.0
+xinput set-prop bcm5974 "libinput Accel Custom Scroll Points" \
+  0.000 0.250 0.500 0.750 1.000 1.250 1.500 1.750 2.000 2.250 2.500 3.581 \
+  4.661 5.742 6.822 7.903 8.983 10.064 11.144 12.225 13.306 14.386 15.467 \
+  16.547 17.628 18.708 19.789 20.869 21.950 23.031 24.111 25.192 26.272 \
+  27.353 28.433 29.514 30.594 31.675 32.756 33.836 34.917 35.997 37.078 \
+  38.158 39.239 40.319 41.400 42.300
+xinput set-prop bcm5974 "libinput Accel Profile Enabled" 0 0 1
+xinput set-prop bcm5974 "libinput Scrolling Pixel Distance" 20
+xinput list-props bcm5974 | grep -E 'Accel Custom|Scrolling Pixel'
 ```
 
-To revert: delete the file, log out and back in.
+X11/libinput has no momentum/inertial scrolling and no three-finger drag;
+the curve and scroll distance above get the pointer and scroll feel as close
+as this stack allows. The Apple touch-size quirk already handles palm
+rejection.
+
+To revert just the curve, set `libinput Accel Profile Enabled` back to
+`1 0 0` for the current session, remove `AccelProfile`, `AccelStepMotion`,
+`AccelPointsMotion`, `AccelStepScroll`, and `AccelPointsScroll` from
+`/etc/X11/xorg.conf.d/40-mba12-touchpad.conf`, and log out/back in. To drop
+all touchpad tuning, delete that file and log out/back in.
 
 ## Mac-style shortcuts
 
@@ -142,6 +186,26 @@ a 1080p video should cost far less CPU than before.
 If video shows corruption, set `media.ffmpeg.vaapi.enabled` to `false` in
 `about:config` and remove the line from `user.js`; playback falls back to the
 software decoder.
+
+## Firefox pixel scrolling
+
+Firefox's X11 backend only consumes XInput2 scroll valuators when
+`MOZ_USE_XINPUT2=1` is in its environment. Step 70 installs a user-level
+`~/.local/share/applications/firefox.desktop` override whose `Exec` lines
+start with `env MOZ_USE_XINPUT2=1`, so menu and dock launches use pixel
+scrolling. Without it, the same libinput deltas arrive as legacy wheel
+clicks — about three lines per click — even when `general.smoothScroll` is
+`true`.
+
+Restart Firefox after step 70. Check or launch manually:
+
+```bash
+grep MOZ_USE_XINPUT2 ~/.local/share/applications/firefox.desktop
+MOZ_USE_XINPUT2=1 firefox
+```
+
+To revert, delete the user-level desktop entry and restart Firefox; the
+system entry returns.
 
 ## Night light
 

@@ -67,6 +67,9 @@ fi
 
 # --- desktop tuning --------------------------------------------------------
 check "Xorg touchpad config installed" '[[ -f /etc/X11/xorg.conf.d/40-mba12-touchpad.conf ]]'
+check "touchpad custom accel curve installed" 'grep -qs "AccelProfile.*custom" /etc/X11/xorg.conf.d/40-mba12-touchpad.conf && grep -qs "AccelPointsMotion" /etc/X11/xorg.conf.d/40-mba12-touchpad.conf'
+check "touchpad custom scroll curve installed" 'grep -qs "AccelStepScroll" /etc/X11/xorg.conf.d/40-mba12-touchpad.conf && grep -qs "AccelPointsScroll" /etc/X11/xorg.conf.d/40-mba12-touchpad.conf'
+check "Firefox XInput2 scroll launcher installed" 'grep -qs "MOZ_USE_XINPUT2=1" "$HOME/.local/share/applications/firefox.desktop"'
 check "TearFree config installed" '[[ -f /etc/X11/xorg.conf.d/20-mba12-tearfree.conf ]]'
 check "Firefox VA-API prefs present" 'grep -rqs "media.ffmpeg.vaapi.enabled" "$HOME/.mozilla/firefox"'
 check "DPMS enabled" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-enabled 2>/dev/null)" == "true" ]]'

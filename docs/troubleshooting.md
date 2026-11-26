@@ -20,6 +20,7 @@
 | Touchpad feel unchanged after install | Xorg defaults need a logout | [Desktop tuning](#desktop-tuning) |
 | Tearing still visible | TearFree is ignored on this Xorg stack; try a compositor | [Desktop tuning](#desktop-tuning) |
 | Firefox still uses CPU for video | VA-API prefs not active / no restart | [Desktop tuning](#desktop-tuning) |
+| Firefox scrolls in 3-line jumps | XInput2 pixel scrolling not enabled | [Desktop tuning](#desktop-tuning) |
 | Night light never turns on | night-light helper not running | [Desktop tuning](#desktop-tuning) |
 | Keyboard backlight stays on | idle helper lacks `video`/udev access | [Desktop tuning](#desktop-tuning) |
 | New Super shortcuts do nothing | xfconf not applied in this session | [Desktop tuning](#desktop-tuning) |
@@ -147,7 +148,8 @@ a logout is not optional. The live `xinput` values only last for the session.
 ```bash
 ls /etc/X11/xorg.conf.d/40-mba12-touchpad.conf /etc/X11/xorg.conf.d/20-mba12-tearfree.conf
 grep -i tearfree /var/log/Xorg.0.log
-xinput list-props bcm5974 | grep -E 'Accel Speed|Scroll Pixel|Middle Emulation'
+grep -E 'AccelProfile|AccelPoints(Motion|Scroll)' /etc/X11/xorg.conf.d/40-mba12-touchpad.conf
+xinput list-props bcm5974 | grep -E 'Accel Custom|Accel Profile|Scrolling Pixel|Middle Emulation'
 ```
 
 If X fails to start after installing the TearFree drop-in, switch to a TTY (`Ctrl+Alt+F2`)
@@ -168,6 +170,16 @@ grep vaapi ~/.mozilla/firefox/*/user.js
 
 The i965 driver is the one that works here (iHD fails on Ivy Bridge). Restart
 Firefox after the prefs are written and check `about:support` → Media.
+
+Firefox pixel scrolling:
+
+```bash
+grep MOZ_USE_XINPUT2 ~/.local/share/applications/firefox.desktop
+```
+
+Step 70 installs that launcher override. Without it, two-finger scrolling
+arrives as 3-line wheel clicks even with `general.smoothScroll` enabled; a
+terminal launch needs `MOZ_USE_XINPUT2=1 firefox`.
 
 Night light and the backlight idle helper are autostart entries:
 

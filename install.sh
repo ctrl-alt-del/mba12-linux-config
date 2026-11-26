@@ -44,7 +44,7 @@ step_desc() {
     45-xorg)      printf 'Persist touchpad tuning and enable TearFree rendering' ;;
     50-power)     printf 'TLP, mbpfan, deep sleep and (only if swap is large enough) hibernate' ;;
     60-dotfiles)  printf 'Symlink dotfiles and helper scripts into $HOME' ;;
-    70-desktop)   printf 'Idle/DPMS policy, Mac-style shortcuts, Firefox VA-API, night light' ;;
+    70-desktop)   printf 'Idle/DPMS policy, Mac-style shortcuts, Firefox VA-API/pixel scroll, night light' ;;
     90-verify)    printf 'Read-only post-install checks with actionable hints' ;;
     *)            printf 'Unknown step' ;;
   esac

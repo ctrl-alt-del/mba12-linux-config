@@ -48,7 +48,7 @@ reboot is the reliable path.
 
 The Xorg drop-ins from step 45 (touchpad, plus the TearFree file that this
 stack logs as "not used") are read at X start; the `xinput` values apply live
-but the persistent touchpad defaults need a fresh session.
+but the persistent touchpad curve needs a fresh session.
 Step 70's `xfconf` settings apply immediately; its autostart entries start at
 the next login.
 
@@ -62,8 +62,9 @@ mba-config status                # same checks, ad-hoc
 
 Expected after the reboot: `intel_backlight` in `/sys/class/backlight`,
 `wl` still active, `tlp`/`mbpfan` active, `smc::kbd_backlight` writable by
-your user, `DPMS enabled` in the power-manager check, and the Firefox
-`user.js` containing the VA-API prefs.
+your user, `DPMS enabled` in the power-manager check, the Firefox `user.js`
+containing the VA-API prefs, and the user-level Firefox desktop entry with
+`MOZ_USE_XINPUT2=1`.
 
 ## Backups and rollback
 

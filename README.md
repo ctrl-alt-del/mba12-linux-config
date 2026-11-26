@@ -32,7 +32,7 @@ from it, not from a spec sheet.
 ./install.sh --list        # what each step does
 sudo ./install.sh --apply  # do it (backs up every file it replaces)
 sudo reboot                # needed for the backlight kernel parameter
-# log out and back in      # needed for the Xorg touchpad defaults
+# log out and back in      # needed for the Xorg touchpad settings
 bash scripts/90-verify.sh  # read-only checks after the reboot
 ```
 
@@ -55,7 +55,7 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | `45-xorg` | Persists libinput touchpad tuning; installs a TearFree drop-in (no-op on this Xorg stack, see `docs/desktop.md`) | re-login |
 | `50-power` | TLP profile (turbo off on battery, Wi-Fi powersave off), mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
 | `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config` into `~/.local/bin` | – |
-| `70-desktop` | Idle/DPMS policy, Mac-style shortcuts, 110 DPI, Firefox VA-API, clock-based night light, keyboard-backlight idle helper | re-login |
+| `70-desktop` | Idle/DPMS policy, Mac-style shortcuts, 110 DPI, Firefox VA-API + XInput2 pixel scrolling, clock-based night light, keyboard-backlight idle helper | re-login |
 | `90-verify` | Post-install checks with actionable hints | – |
 
 User settings (step 70) are written through the running session's D-Bus, so
@@ -105,9 +105,12 @@ tests/run.sh            offline checks used by CI
   media keys first, `FNMODE=3` keeps the kernel's auto mode.
 - Hibernate needs a larger swap LV; the LVM commands are in `docs/power.md`.
 - `mbpfan` is optional and is only configured if the package is available.
-- The Xorg touchpad defaults need a logout, not just a logoff of the app; the
+- The Xorg touchpad settings need a logout, not just a logoff of the app; the
   live `xinput` values apply immediately. TearFree is installed but this Xorg
   stack logs `Option "TearFree" is not used`; do not rely on it for tearing.
+- Step 70 installs a user-level Firefox desktop entry with
+  `MOZ_USE_XINPUT2=1`; that is what makes two-finger scrolling pixel-precise.
+  Restart Firefox after step 70 (no logout needed for this part).
 - Night light is clock-based (20:00–07:00) and never performs a location
   lookup; override the window with `NIGHT_START`/`NIGHT_END` in its autostart
   `Exec=` (`docs/desktop.md`).
@@ -123,6 +126,7 @@ tests/run.sh            offline checks used by CI
 - [docs/wifi.md](docs/wifi.md) — BCM43224, `wl` vs `brcmsmac` measured, 2.4 vs 5 GHz, kernel upgrades
 - [docs/ime.md](docs/ime.md) — fcitx5 + Pinyin, trigger keys, troubleshooting
 - [docs/desktop.md](docs/desktop.md) — idle policy, touchpad, shortcuts, VA-API, night light
+- [docs/touchpad-tuning.md](docs/touchpad-tuning.md) — pointer/scroll curve rationale, units, Firefox XInput2
 - [docs/terminal.md](docs/terminal.md) — bash history search, prompt, fzf, tmux
 - [docs/backlight.md](docs/backlight.md) — panel and keyboard backlight
 - [docs/power.md](docs/power.md) — TLP, fan curve, zram, earlyoom, suspend, hibernate
