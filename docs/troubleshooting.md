@@ -144,6 +144,29 @@ xfconf-query -c xfce4-panel -p /plugins/plugin-12/enable-keyboard-shortcuts
 - Restore the old panel-plugin behaviour: see
   [desktop.md](desktop.md#volume-keys-and-hud).
 
+## Firefox two-finger scrolling is choppy
+
+If scrolling is smooth in other apps but coarse or jerky only in Firefox,
+the browser is not consuming XInput2 scroll events. It needs
+`MOZ_USE_XINPUT2=1` in its environment at process start:
+
+```bash
+grep MOZ_USE_XINPUT2 ~/.local/share/applications/firefox.desktop
+grep MOZ_USE_XINPUT2 ~/.config/xfce4/panel/launcher-*/*.desktop
+```
+
+The user desktop entry is not enough for a pinned panel icon: Xfce caches a
+copy under `~/.config/xfce4/panel/launcher-*`. Re-run the desktop step, then
+restart the panel and **fully quit and reopen Firefox**. Opening a new window
+reuses the old process and keeps the old environment. Launching manually for
+a quick test:
+
+```bash
+MOZ_USE_XINPUT2=1 firefox
+```
+
+Also check `general.smoothScroll` in `about:config`; it should be `true`.
+
 ## Webcam
 
 ```bash

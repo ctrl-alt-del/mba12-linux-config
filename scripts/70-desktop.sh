@@ -138,7 +138,7 @@ info "restart Firefox to use it; verify in about:support (Compositing / VA-API)"
 # MOZ_USE_XINPUT2=1 is in its environment. Without it, libinput's smooth
 # deltas become legacy wheel clicks (~3 lines each), even with
 # general.smoothScroll=true. A user-level desktop entry override makes
-# menu/dock launches use it; terminal launches need the variable explicitly.
+# menu launches use it; terminal launches need the variable explicitly.
 ff_desktop_src="/usr/share/applications/firefox.desktop"
 ff_desktop_dst="$HOME/.local/share/applications/firefox.desktop"
 if [[ ! -f "$ff_desktop_src" ]]; then
@@ -150,6 +150,18 @@ else
     as_user update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
   fi
 fi
+
+# Pinned panel launchers are cached copies of the system desktop entry, so
+# they keep calling firefox without the environment even after the override
+# above exists. Patch those caches too; a panel restart or re-login reloads
+# them. The user still has to restart Firefox, because environment variables
+# are fixed when the process starts.
+while IFS= read -r -d '' ff_launcher; do
+  if grep -qE '^Exec=(/usr/bin/)?firefox([[:space:]]|$)' "$ff_launcher"; then
+    replace_in_file "$ff_launcher" \
+      's#^Exec=(/usr/bin/)?firefox([[:space:]]|$)#Exec=env MOZ_USE_XINPUT2=1 firefox\2#'
+  fi
+done < <(find "$HOME/.config/xfce4/panel" -type f -name '*.desktop' -print0 2>/dev/null)
 
 # --- night light -----------------------------------------------------------
 # Clock-based, no coordinates or geolocation service.

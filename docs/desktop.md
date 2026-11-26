@@ -254,20 +254,27 @@ software decoder.
 Firefox's X11 backend only consumes XInput2 scroll valuators when
 `MOZ_USE_XINPUT2=1` is in its environment. Step 70 installs a user-level
 `~/.local/share/applications/firefox.desktop` override whose `Exec` lines
-start with `env MOZ_USE_XINPUT2=1`, so menu and dock launches use pixel
-scrolling. Without it, the same libinput deltas arrive as legacy wheel
-clicks — about three lines per click — even when `general.smoothScroll` is
-`true`.
+start with `env MOZ_USE_XINPUT2=1`, so menu launches use pixel scrolling.
+Without it, the same libinput deltas arrive as legacy wheel clicks — about
+three lines per click — even when `general.smoothScroll` is `true`.
 
-Restart Firefox after step 70. Check or launch manually:
+A pinned Xfce panel launcher is a **cached copy** of its source desktop
+entry, so installing the override alone does not change an existing panel
+icon. Step 70 also rewrites any `~/.config/xfce4/panel/launcher-*/*.desktop`
+that still starts plain `firefox`. After running it, restart the panel (or
+re-login) and **fully quit and reopen Firefox**; opening only a new window
+reuses the old process, whose environment cannot change.
+
+Check or launch manually:
 
 ```bash
 grep MOZ_USE_XINPUT2 ~/.local/share/applications/firefox.desktop
+grep MOZ_USE_XINPUT2 ~/.config/xfce4/panel/launcher-*/*.desktop
 MOZ_USE_XINPUT2=1 firefox
 ```
 
-To revert, delete the user-level desktop entry and restart Firefox; the
-system entry returns.
+To revert, delete the user-level desktop entry, restore the launcher backup,
+and restart Firefox and the panel; the system entry returns.
 
 ## Night light
 
