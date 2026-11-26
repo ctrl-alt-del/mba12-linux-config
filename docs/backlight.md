@@ -78,13 +78,20 @@ kbd-backlight toggle
 kbd-backlight get
 ```
 
-Bind the two keys under **Settings → Keyboard → Application Shortcuts**
-(they usually arrive as `XF86KbdBrightnessUp`/`XF86KbdBrightnessDown`):
+Step 70 binds these automatically when `~/.local/bin/kbd-backlight` exists
+(they usually arrive as `XF86KbdBrightnessUp`/`XF86KbdBrightnessDown`, plus
+`XF86KbdLightOnOff`):
 
 ```
-XF86KbdBrightnessUp    kbd-backlight up
-XF86KbdBrightnessDown  kbd-backlight down
+XF86KbdBrightnessUp    $HOME/.local/bin/kbd-backlight up
+XF86KbdBrightnessDown  $HOME/.local/bin/kbd-backlight down
+XF86KbdLightOnOff      $HOME/.local/bin/kbd-backlight toggle
 ```
+
+Use the absolute path: application shortcuts do not run a login shell. If you
+skipped step 70, add the same entries under **Settings → Keyboard →
+Application Shortcuts**. The panel's `XF86MonBrightnessUp`/`Down` keys are
+handled separately by `xfce4-power-manager`.
 
 `/usr/lib/systemd/system-sleep/mba12-backlight` saves the level before suspend
 and restores it on resume, because applesmc otherwise comes back at 0.

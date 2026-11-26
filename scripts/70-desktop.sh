@@ -51,6 +51,16 @@ done
 keybind '/xfwm4/custom/<Super>Left'  'tile_left_key'
 keybind '/xfwm4/custom/<Super>Right' 'tile_right_key'
 
+# Keyboard backlight keys (F5/F6 on this chassis). Use an absolute path:
+# application shortcuts do not run a login shell.
+if [[ -x "$HOME/.local/bin/kbd-backlight" ]]; then
+  keybind '/commands/custom/XF86KbdBrightnessUp'   "$HOME/.local/bin/kbd-backlight up"
+  keybind '/commands/custom/XF86KbdBrightnessDown' "$HOME/.local/bin/kbd-backlight down"
+  keybind '/commands/custom/XF86KbdLightOnOff'     "$HOME/.local/bin/kbd-backlight toggle"
+else
+  warn "$HOME/.local/bin/kbd-backlight missing; run --only dotfiles before desktop"
+fi
+
 # --- font scaling ----------------------------------------------------------
 # The 11" panel is ~141 PPI; 110 DPI is a moderate bump over the 96 default.
 xfconf_set xsettings /Xft/DPI int 112640
