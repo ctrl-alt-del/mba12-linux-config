@@ -22,15 +22,15 @@ if have xinput && user_session_bus; then
   # Keep the curve in sync with config/xorg/40-mba12-touchpad.conf.
   user_apply xinput set-prop bcm5974 "libinput Accel Custom Motion Step" 2.0
   user_apply xinput set-prop bcm5974 "libinput Accel Custom Motion Points" \
-    0.000 0.216 0.576 1.217 2.037 3.056 4.177 5.348 6.519 7.639 8.659 9.712 \
-    10.696 11.698 12.599 13.498 14.398 15.298 16.198 17.098 17.998 18.898
+    0.000 0.216 0.490 1.034 1.731 2.598 3.550 4.546 5.541 6.493 7.360 8.255 \
+    9.092 9.943 10.709 11.474 12.238 13.003 13.768 14.533 15.298 16.063
   user_apply xinput set-prop bcm5974 "libinput Accel Custom Scroll Step" 1.0
   user_apply xinput set-prop bcm5974 "libinput Accel Custom Scroll Points" \
-    0.000 0.250 0.500 0.750 1.000 1.250 1.500 1.750 2.000 2.250 2.500 3.581 \
-    4.661 5.742 6.822 7.903 8.983 10.064 11.144 12.225 13.306 14.386 15.467 \
-    16.547 17.628 18.708 19.789 20.869 21.950 23.031 24.111 25.192 26.272 \
-    27.353 28.433 29.514 30.594 31.675 32.756 33.836 34.917 35.997 37.078 \
-    38.158 39.239 40.319 41.400 42.300
+    0.000 0.110 0.221 0.332 0.444 0.558 0.674 0.792 0.913 1.037 1.165 1.296 \
+    1.432 1.572 1.718 1.868 2.025 2.188 2.358 2.534 2.718 2.910 3.109 3.318 \
+    3.535 3.761 3.998 4.244 4.501 4.769 5.048 5.339 5.641 5.956 6.284 6.626 \
+    6.980 7.349 7.732 8.130 8.543 8.972 9.416 9.877 10.354 10.849 11.361 \
+    11.891
   user_apply xinput set-prop bcm5974 "libinput Accel Profile Enabled" 0 0 1
   # xinput spells this Scrolling; the Xorg option is ScrollPixelDistance.
   user_apply xinput set-prop bcm5974 "libinput Scrolling Pixel Distance" 20

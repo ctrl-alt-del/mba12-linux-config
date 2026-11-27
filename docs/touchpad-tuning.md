@@ -27,22 +27,22 @@ over 104 x 75 mm, which gives about:
 - X: 92.77 units/mm
 - Y: 59.49 units/mm
 
-libinput normalizes pointer motion to 1000 dpi internally (39.37 units/mm).
-For the custom pointer filter the input speed `x` is in raw `bcm5974`
-units/ms while the output `y` is in 1000-dpi units. The physical gain is
-therefore:
+libinput normalizes the built-in pointer filters to 1000 dpi internally
+(39.37 units/mm). The custom filter bypasses that normalization: both its
+input and output are in raw `bcm5974` units. Because the X server consumes
+the output as 1000-dpi pixels, the cursor gain relative to the old
+normalized filter is:
 
 ```
 gain = (y / x) * (92.77 / 39.37) = (y / x) * 2.356
 ```
 
-That is why the stored `AccelPointsMotion` values are numerically smaller
-than the physical gains they produce.
-
-Scroll is different. The custom scroll filter receives and returns raw
-`bcm5974` units, so its gain is simply `y / x`; no 2.356 factor applies.
-Getting this wrong makes scrolling roughly 2.36x slower than intended,
-which shows up as a laggy start.
+So the stored `AccelPointsMotion` y values are numerically 2.356x smaller
+than the equivalent normalized gains. Scroll is the same: the custom
+scroll filter uses raw `bcm5974` units. The old adaptive scroll gain of
+0.267x was applied to normalized units, which is only about 0.113x in
+raw `bcm5974` units. Treating 0.267x as a raw gain makes scrolling 2.36x
+too fast.
 
 ## Pointer curve
 
@@ -51,9 +51,9 @@ a low-speed gain around 0.14x, a plateau around 0.4x, and a fast-flick gain
 above 2x. The installed 22-point curve uses step `2.0` raw units/ms
 (about 21.6 mm/s per point) and is designed so that:
 
-- slow movement stays around 0.25x gain;
+- slow movement stays around 0.25x effective gain;
 - gain rises smoothly through the mid range;
-- fast movement is capped at about 1.06x.
+- fast movement is capped at about 0.90x.
 
 The slow points were kept stable across tuning passes because the preferred
 feel was "slow is precise", not "slow is fast". The cap is the important
@@ -69,9 +69,10 @@ constant and feels unusable.
 The installed 48-point scroll curve uses step `1.0` raw units/ms (about
 10.8 mm/s per point):
 
-- around 0.25x gain at slow speeds, close to the old adaptive scroll gain;
+- around 0.11x gain at slow speeds, matching the old adaptive scroll
+  output in raw units;
 - a smooth ramp through the middle;
-- about 0.9x at a full fling, capped by the last segment.
+- about 0.25x at a full fling, capped by the last segment.
 
 `ScrollPixelDistance` stays at `20`. Lowering it makes scrolling faster and
 was rejected during tuning. The value is applied by the X driver after the

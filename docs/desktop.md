@@ -64,23 +64,24 @@ The rationale and unit details are in
 | `MiddleEmulation` | true | three-finger click = middle |
 | `AccelProfile` | `custom` | use the macOS-style curve below |
 | `AccelStepMotion` | 2.0 | curve x-spacing, in bcm5974 units/ms |
-| `AccelPointsMotion` | 22 values | pointer gain ~0.25x at slow, ~1.06x at fast |
+| `AccelPointsMotion` | 22 values | pointer gain ~0.25x at slow, ~0.90x at fast |
 | `AccelStepScroll` | 1.0 | scroll curve x-spacing, ~10.8 mm/s per point |
-| `AccelPointsScroll` | 48 values | scroll gain ~0.25x slow, ~0.9x fling |
+| `AccelPointsScroll` | 48 values | scroll gain ~0.11x slow, ~0.25x fling |
 | `ScrollPixelDistance` | 20 | scrolling distance; lower = faster (15 was too fast) |
 
 The pointer curve is tuned for this panel, not a generic 1000-dpi mouse.
-bcm5974 is ~92.8 units/mm, while libinput's custom-accel API treats pointer
-y values as 1000-dpi units (`92.8/39.37 ≈ 2.36`), so the stored y values look
-small but produce a physical gain from ~0.25x at 20 mm/s to ~1.06x at
-300+ mm/s. Scroll events are different: the custom scroll filter returns raw
-bcm5974 units, so there the stored y values are the gain times x directly.
+bcm5974 is ~92.8 units/mm. The custom filter works in raw units on both
+sides, but the X server consumes its output as 1000-dpi pixels, so the
+effective normalized gain is `(y/x) * 92.8/39.37 ≈ (y/x) * 2.36`. The curve
+is ~0.25x at 20 mm/s, rising to ~0.90x at fast flicks. Scroll is the same
+raw-unit domain, so its gain is just `y/x`; the old adaptive filter's 0.267x
+was normalized and is only ~0.113x in raw units. The scroll curve starts at
+~0.11x for slow, precise movement and rises to ~0.25x for a fling; it is
+deliberately capped well below the pointer curve.
 `AccelProfile custom` ignores `AccelSpeed`, so that option is deliberately
 absent; adding it back does nothing. The same profile also owns scrolling:
 without `AccelStepScroll`/`AccelPointsScroll`, libinput's scroll filter falls
-back to 1:1 and two-finger scrolling is roughly 3.7x too fast. The scroll
-curve starts at ~0.25x for slow, precise movement and rises to ~0.9x for a
-fling; it is deliberately capped below the pointer curve.
+back to 1:1 and two-finger scrolling is roughly 3.7x too fast.
 
 X11 scroll events are still wheel-sized unless the client consumes XInput2;
 Firefox needs `MOZ_USE_XINPUT2=1` for that (see below).
@@ -93,15 +94,15 @@ To tune live:
 ```bash
 xinput set-prop bcm5974 "libinput Accel Custom Motion Step" 2.0
 xinput set-prop bcm5974 "libinput Accel Custom Motion Points" \
-  0.000 0.216 0.576 1.217 2.037 3.056 4.177 5.348 6.519 7.639 8.659 9.712 \
-  10.696 11.698 12.599 13.498 14.398 15.298 16.198 17.098 17.998 18.898
+  0.000 0.216 0.490 1.034 1.731 2.598 3.550 4.546 5.541 6.493 7.360 8.255 \
+  9.092 9.943 10.709 11.474 12.238 13.003 13.768 14.533 15.298 16.063
 xinput set-prop bcm5974 "libinput Accel Custom Scroll Step" 1.0
 xinput set-prop bcm5974 "libinput Accel Custom Scroll Points" \
-  0.000 0.250 0.500 0.750 1.000 1.250 1.500 1.750 2.000 2.250 2.500 3.581 \
-  4.661 5.742 6.822 7.903 8.983 10.064 11.144 12.225 13.306 14.386 15.467 \
-  16.547 17.628 18.708 19.789 20.869 21.950 23.031 24.111 25.192 26.272 \
-  27.353 28.433 29.514 30.594 31.675 32.756 33.836 34.917 35.997 37.078 \
-  38.158 39.239 40.319 41.400 42.300
+  0.000 0.110 0.221 0.332 0.444 0.558 0.674 0.792 0.913 1.037 1.165 1.296 \
+  1.432 1.572 1.718 1.868 2.025 2.188 2.358 2.534 2.718 2.910 3.109 3.318 \
+  3.535 3.761 3.998 4.244 4.501 4.769 5.048 5.339 5.641 5.956 6.284 6.626 \
+  6.980 7.349 7.732 8.130 8.543 8.972 9.416 9.877 10.354 10.849 11.361 \
+  11.891
 xinput set-prop bcm5974 "libinput Accel Profile Enabled" 0 0 1
 xinput set-prop bcm5974 "libinput Scrolling Pixel Distance" 20
 xinput list-props bcm5974 | grep -E 'Accel Custom|Scrolling Pixel'
