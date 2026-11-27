@@ -7,6 +7,7 @@ set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
+hw=""
 
 section() { printf '\n== %s ==\n' "$*"; }
 bad()     { printf '  FAIL: %s\n' "$*"; fail=1; }
@@ -51,9 +52,44 @@ if ! "$ROOT/bin/mba-volume" --help >/dev/null; then
 fi
 
 # ---------------------------------------------------------------------------
+section "brightness/backlight helpers"
+hw="$(mktemp -d)"
+mkdir -p "$hw/bright" "$hw/kbd"
+printf '1600\n' >"$hw/bright/max_brightness"
+printf '800\n' >"$hw/bright/brightness"
+printf '160\n' >"$hw/kbd/max_brightness"
+printf '80\n' >"$hw/kbd/brightness"
+
+if ! "$ROOT/bin/mba-bright" --help >/dev/null; then
+  bad "mba-bright --help failed"
+fi
+if ! MBA_KBD_LED_DIR="$hw/kbd" "$ROOT/bin/kbd-backlight" --help >/dev/null; then
+  bad "kbd-backlight --help failed"
+fi
+
+bright() { MBA_BACKLIGHT_DIR="$hw/bright" "$ROOT/bin/mba-bright" "$@"; }
+keyboard() { MBA_KBD_LED_DIR="$hw/kbd" "$ROOT/bin/kbd-backlight" "$@"; }
+
+[[ "$(bright blocks)" == "8/16" ]] || bad "mba-bright blocks: expected 8/16"
+[[ "$(bright step up --no-osd)" == "900" ]] || bad "mba-bright step up: expected 900"
+[[ "$(bright step down --no-osd)" == "800" ]] || bad "mba-bright step down: expected 800"
+printf '0\n' >"$hw/bright/brightness"
+[[ "$(bright step down --no-osd)" == "0" ]] || bad "mba-bright step down at 0: expected 0"
+[[ "$(bright step up --no-osd)" == "100" ]] || bad "mba-bright step up at 0: expected 100"
+[[ "$(bright set 0 --no-osd)" == "0" ]] || bad "mba-bright set 0: expected 0"
+
+[[ "$(keyboard blocks)" == "8/16" ]] || bad "kbd-backlight blocks: expected 8/16"
+[[ "$(keyboard step up --no-osd)" == "90" ]] || bad "kbd-backlight step up: expected 90"
+[[ "$(keyboard step down --no-osd)" == "80" ]] || bad "kbd-backlight step down: expected 80"
+[[ "$(keyboard off --no-osd)" == "0" ]] || bad "kbd-backlight off: expected 0"
+[[ "$(keyboard step down --no-osd)" == "0" ]] || bad "kbd-backlight step down at 0: expected 0"
+[[ "$(keyboard step up --no-osd)" == "10" ]] || bad "kbd-backlight step up at 0: expected 10"
+[[ "$(keyboard on --no-osd)" == "160" ]] || bad "kbd-backlight on: expected 160"
+
+# ---------------------------------------------------------------------------
 section "installer dry run"
 tmp="$(mktemp -d)"
-trap 'rm -rf -- "$tmp"' EXIT INT TERM
+trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi' EXIT INT TERM
 
 mkdir -p "$tmp/home" "$tmp/bin"
 printf '#!/bin/sh\necho "sudo was called during a dry run" >&2\nexit 99\n' >"$tmp/bin/sudo"
@@ -119,6 +155,7 @@ done
 [[ -x "$home2/.local/bin/mba-config" ]] || bad "helper not installed: mba-config"
 [[ -x "$home2/.local/bin/mba-volume" ]] || bad "helper not installed: mba-volume"
 [[ -x "$home2/.local/bin/mba-osd" ]] || bad "helper not installed: mba-osd"
+[[ -x "$home2/.local/bin/mba-bright" ]] || bad "helper not installed: mba-bright"
 
 # The pre-existing file must be preserved in a timestamped backup.
 if ! compgen -G "$home2/.dotfiles-backup-*/.bashrc" >/dev/null; then

@@ -144,6 +144,40 @@ xfconf-query -c xfce4-panel -p /plugins/plugin-12/enable-keyboard-shortcuts
 - Restore the old panel-plugin behaviour: see
   [desktop.md](desktop.md#volume-keys-and-hud).
 
+## Brightness keys show the Xfce popup or do nothing
+
+F1/F2 and F5/F6 should show the centred `mba-osd` HUD, not the
+`xfce4-power-manager` bubble in the top-right corner. That bubble means the
+power manager still owns the key; it keeps its keybinder grabs until it is
+restarted, even after `handle-brightness-keys` is set to `false`:
+
+```bash
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/handle-brightness-keys
+xfce4-power-manager --restart
+mba-bright blocks
+kbd-backlight blocks
+xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/XF86MonBrightnessDown
+xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/XF86KbdBrightnessDown
+```
+
+- Xfce bubble and no HUD: the power manager has not restarted. Run
+  `xfce4-power-manager --restart`, or log out and back in. Step 70 does this
+  automatically when it applies the setting.
+- No key action for screen brightness: check that `mba-bright` is executable
+  in `~/.local/bin`, that both `XF86MonBrightness*` entries point at it, and
+  that the `handle-brightness-keys` value is `false`.
+- F1 at the lowest segment does nothing by design: the screen keeps one
+  segment on. Use **Settings → Power Manager** or `mba-bright set 0` to turn
+  the panel off completely.
+- HUD shows the wrong icon: the state files and mode are separate;
+  `mba-osd --show --mode brightness` and `mba-osd --show --mode keyboard`
+  exercise each mode. To reset a stale daemon, kill it first, then remove its
+  runtime files and press a key again:
+  `pkill mba-osd; rm -f /run/user/$UID/mba12-hud-*`.
+- Keyboard backlight turns itself off after a minute: that is
+  `kbd-backlight-idle`, not a key failure. It deliberately does not show the
+  HUD.
+
 ## Firefox two-finger scrolling is choppy
 
 If scrolling is smooth in other apps but coarse or jerky only in Firefox,

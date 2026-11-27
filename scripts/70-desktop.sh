@@ -51,14 +51,33 @@ done
 keybind '/xfwm4/custom/<Super>Left'  'tile_left_key'
 keybind '/xfwm4/custom/<Super>Right' 'tile_right_key'
 
-# Keyboard backlight keys (F5/F6 on this chassis). Use an absolute path:
-# application shortcuts do not run a login shell.
-if [[ -x "$HOME/.local/bin/kbd-backlight" ]]; then
-  keybind '/commands/custom/XF86KbdBrightnessUp'   "$HOME/.local/bin/kbd-backlight up"
-  keybind '/commands/custom/XF86KbdBrightnessDown' "$HOME/.local/bin/kbd-backlight down"
-  keybind '/commands/custom/XF86KbdLightOnOff'     "$HOME/.local/bin/kbd-backlight toggle"
+# Screen brightness (F1/F2) and keyboard backlight (F5/F6). Use absolute
+# paths: application shortcuts do not run a login shell.
+#
+# xfce4-power-manager grabs XF86MonBrightness* with keybinder and steps the
+# backlight itself. It releases both display and keyboard brightness keys when
+# handle-brightness-keys is false. Only do that when both helpers are present;
+# a desktop-only run must not leave the machine with no brightness keys.
+if [[ -x "$HOME/.local/bin/mba-bright" && -x "$HOME/.local/bin/kbd-backlight" ]]; then
+  xfconf_set xfce4-power-manager /xfce4-power-manager/handle-brightness-keys bool false
+  # A running instance keeps its keybinder grabs until it restarts; without
+  # this, xfsettingsd never receives F1/F2/F5/F6 on the first apply.
+  if ((!DRY_RUN)); then
+    as_user xfce4-power-manager --restart >/dev/null 2>&1 ||
+      as_user xfce4-power-manager --daemon >/dev/null 2>&1 || true
+    # Give the restarted instance a moment to drop its old keybinder grabs;
+    # xfsettingsd's grabs below fail silently if the power manager still owns
+    # the keys.
+    sleep 1
+  fi
+  keybind '/commands/custom/XF86MonBrightnessUp'   "$HOME/.local/bin/mba-bright step up --osd"
+  keybind '/commands/custom/XF86MonBrightnessDown' "$HOME/.local/bin/mba-bright step down --osd"
+  keybind '/commands/custom/XF86KbdBrightnessUp'   "$HOME/.local/bin/kbd-backlight step up --osd"
+  keybind '/commands/custom/XF86KbdBrightnessDown' "$HOME/.local/bin/kbd-backlight step down --osd"
+  keybind '/commands/custom/XF86KbdLightOnOff'     "$HOME/.local/bin/kbd-backlight toggle --osd"
 else
-  warn "$HOME/.local/bin/kbd-backlight missing; run --only dotfiles before desktop"
+  warn "$HOME/.local/bin/mba-bright or kbd-backlight missing; run --only dotfiles before desktop"
+  warn "leaving xfce4-power-manager's brightness keys enabled"
 fi
 
 # --- volume keys -----------------------------------------------------------
@@ -201,8 +220,8 @@ if [[ -x "$HOME/.local/bin/mba-osd" ]]; then
   install_user_file "$HOME/.config/autostart/mba12-osd.desktop" 0644 <<EOF
 [Desktop Entry]
 Type=Application
-Name=Volume HUD
-Comment=macOS-style volume overlay (mba12-linux-config)
+Name=Volume and brightness HUD
+Comment=macOS-style volume, brightness and keyboard backlight overlay (mba12-linux-config)
 Exec=$HOME/.local/bin/mba-osd --quiet
 X-GNOME-Autostart-enabled=true
 NoDisplay=true

@@ -200,6 +200,50 @@ changes, find the plugin with:
 xfconf-query -c xfce4-panel -l | grep enable-keyboard-shortcuts
 ```
 
+## Screen brightness and keyboard backlight
+
+F1/F2 change the screen backlight and F5/F6 change the keyboard backlight in
+the same 16-step style as the volume keys. `xfce4-power-manager` normally
+grabs `XF86MonBrightness*` (and the keyboard brightness keys) itself and shows
+its own notification bubble. Step 70 sets
+`/xfce4-power-manager/handle-brightness-keys` to `false`, rebinds the keys
+through `xfsettingsd`, and restarts the running power manager so it releases
+the old keybinder grabs. Without that restart the first apply keeps the old
+behaviour until the next login.
+
+| Keys | Action |
+| --- | --- |
+| `F1` / `XF86MonBrightnessDown` | lower the screen backlight one 1/16 step (minimum one segment) |
+| `F2` / `XF86MonBrightnessUp` | raise the screen backlight one 1/16 step |
+| `F5` / `XF86KbdBrightnessDown` | lower the keyboard backlight one 1/16 step (0 = off) |
+| `F6` / `XF86KbdBrightnessUp` | raise the keyboard backlight one 1/16 step |
+| `XF86KbdLightOnOff` | toggle the keyboard backlight |
+
+The helpers keep their older percentage-style commands for scripts:
+`mba-bright up|down [percent]` and `kbd-backlight up|down [step]`. The key
+bindings use `step`, which is exactly one 1/16 HUD segment:
+
+```bash
+mba-bright blocks                  # 9/16
+mba-bright step up --osd
+kbd-backlight blocks               # 4/16
+kbd-backlight step down --osd
+```
+
+`mba-osd` switches its icon and state file by mode: a sun for screen
+brightness, a keyboard for the keyboard backlight, and the speaker for volume.
+The same resident daemon serves all three.
+
+To revert to the power manager's built-in brightness keys:
+
+```bash
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/handle-brightness-keys -s true
+for key in XF86MonBrightnessUp XF86MonBrightnessDown XF86KbdBrightnessUp XF86KbdBrightnessDown XF86KbdLightOnOff; do
+  xfconf-query -c xfce4-keyboard-shortcuts -r -p "/commands/custom/$key"
+done
+xfce4-power-manager --restart
+```
+
 ## Font scaling
 
 `/Xft/DPI` is left at the stock `96`. The panel is ~141 PPI, so 110 can be

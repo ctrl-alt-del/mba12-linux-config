@@ -69,6 +69,13 @@ check "volume-down key bound to mba-volume" '[[ "$(as_user xfconf-query -c xfce4
 check "mute key bound to mba-volume" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86AudioMute" 2>/dev/null)" == *"/mba-volume mute" ]]'
 check "mic-mute key bound to mba-volume" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86AudioMicMute" 2>/dev/null)" == *"/mba-volume mic-mute" ]]'
 
+check "helper mba-bright on PATH" 'command -v mba-bright >/dev/null'
+check "power-manager brightness keys released" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/handle-brightness-keys 2>/dev/null)" == "false" ]]'
+check "screen-brightness-up key bound to mba-bright" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86MonBrightnessUp" 2>/dev/null)" == *"/mba-bright step up --osd" ]]'
+check "screen-brightness-down key bound to mba-bright" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86MonBrightnessDown" 2>/dev/null)" == *"/mba-bright step down --osd" ]]'
+check "keyboard-backlight-up key bound to kbd-backlight" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86KbdBrightnessUp" 2>/dev/null)" == *"/kbd-backlight step up --osd" ]]'
+check "keyboard-backlight-down key bound to kbd-backlight" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86KbdBrightnessDown" 2>/dev/null)" == *"/kbd-backlight step down --osd" ]]'
+
 # --- power -----------------------------------------------------------------
 check "sleep state is deep" '[[ "$(mem_sleep_mode)" == "deep" ]]'
 check "TLP is active" 'systemctl is-active --quiet tlp'

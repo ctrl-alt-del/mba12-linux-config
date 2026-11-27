@@ -18,7 +18,7 @@ RAW_MAX=65536
 STEP=$((RAW_MAX / BLOCKS))
 RUNDIR="${XDG_RUNTIME_DIR:-/tmp/mba12-$(id -u)}"
 LOCK_FILE="$RUNDIR/mba12-volume.lock"
-OSD_FIFO="$RUNDIR/mba12-osd.fifo"
+OSD_FIFO="$RUNDIR/mba12-hud.fifo"
 
 usage() {
   cat <<EOF
@@ -161,7 +161,7 @@ notify_osd() {
   fi
 
   if [[ -p "$OSD_FIFO" ]] && command -v timeout >/dev/null 2>&1; then
-    if timeout 0.2 bash -c 'printf . > "$1"' _ "$OSD_FIFO" 2>/dev/null; then
+    if timeout 0.2 bash -c 'printf v > "$1"' _ "$OSD_FIFO" 2>/dev/null; then
       return 0
     fi
   fi
@@ -176,9 +176,9 @@ notify_osd() {
   fi
 
   if command -v setsid >/dev/null 2>&1; then
-    setsid "$osd" --show </dev/null >/dev/null 2>&1 &
+    setsid "$osd" --show --mode volume </dev/null >/dev/null 2>&1 &
   else
-    nohup "$osd" --show </dev/null >/dev/null 2>&1 &
+    nohup "$osd" --show --mode volume </dev/null >/dev/null 2>&1 &
   fi
 }
 

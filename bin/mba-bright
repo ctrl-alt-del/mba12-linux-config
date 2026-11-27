@@ -4,24 +4,68 @@
 # Uses brightnessctl when installed, otherwise writes the sysfs backlight
 # directly (video group / udev rule from scripts/40-display.sh).
 #
-#   mba-bright up|down [percent]|set N|percent|get
+#   mba-bright [--osd] up|down [percent]|step up|down|set N|percent|get|blocks
+#
+# The F1/F2 keys use "step", which moves exactly one of the 16 HUD segments
+# (6.25%) and keeps at least one segment on, like macOS. "up"/"down" keep the
+# older percentage-step behaviour for scripts and manual use.
 
 set -euo pipefail
 
+BLOCKS=16
+RUNDIR="${XDG_RUNTIME_DIR:-/tmp/mba12-$(id -u)}"
+OSD_FIFO="$RUNDIR/mba12-hud.fifo"
+OSD_STATE="$RUNDIR/mba12-hud-brightness"
+osd=0
+
 usage() {
   cat <<'EOF'
-Usage: mba-bright [up|down [percent]|set N|percent|get]
+Usage: mba-bright [--osd] [up|down [percent]|step up|down|set N|percent|get|blocks]
 
   up/down [p]  step by p percent (default: 10)
-  set N        absolute raw value (see 'percent')
-  percent      print current brightness as a percentage
+  step up/down move one 1/16 HUD segment (6.25%), minimum one segment
+  set N        absolute raw value (see 'get')
+  percent      print the current brightness as a percentage
   get          print the current raw value
+  blocks       print the current level as N/16
+
+Options:
+  --osd        show the on-screen HUD after changing the level
+  -h, --help   show this help and exit
 EOF
 }
 
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    --osd) osd=1 ;;
+    --no-osd) osd=0 ;;
+    *) args+=("$arg") ;;
+  esac
+done
+set -- "${args[@]}"
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+  usage
+  exit 0
+fi
+
 find_backlight() {
   local d
+  if [[ -n "${MBA_BACKLIGHT_DIR:-}" ]]; then
+    if [[ -r "$MBA_BACKLIGHT_DIR/brightness" && -r "$MBA_BACKLIGHT_DIR/max_brightness" ]]; then
+      printf '%s' "$MBA_BACKLIGHT_DIR"
+      return 0
+    fi
+    return 1
+  fi
   for d in /sys/class/backlight/intel_backlight /sys/class/backlight/acpi_video0; do
+    if [[ -r "$d/brightness" && -r "$d/max_brightness" ]]; then
+      printf '%s' "$d"
+      return 0
+    fi
+  done
+  # Some kernels expose a different name; take the first readable device.
+  for d in /sys/class/backlight/*; do
     if [[ -r "$d/brightness" && -r "$d/max_brightness" ]]; then
       printf '%s' "$d"
       return 0
@@ -30,51 +74,108 @@ find_backlight() {
   return 1
 }
 
-cmd="${1:-get}"
+notify_osd() {
+  if ((!osd)) || [[ -n "${MBA_NO_OSD:-}" ]]; then
+    return 0
+  fi
+  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    return 0
+  fi
+  if [[ -d "$RUNDIR" && -w "$RUNDIR" ]]; then
+    printf '%s\n' "$1" >"$OSD_STATE" 2>/dev/null || true
+  fi
+  if [[ -p "$OSD_FIFO" ]] && command -v timeout >/dev/null 2>&1; then
+    if timeout 0.2 bash -c 'printf b > "$1"' _ "$OSD_FIFO" 2>/dev/null; then
+      return 0
+    fi
+  fi
 
-if command -v brightnessctl >/dev/null 2>&1; then
-  case "$cmd" in
-    up)      shift || true; brightnessctl set "${1:-10}%+" -q ;;
-    down)    shift || true; brightnessctl set "${1:-10}%-" -q ;;
-    set)     shift || true; brightnessctl set "${1:?set needs a value}" -q ;;
-    percent) brightnessctl -m | awk -F, '{print $4}' ;;
-    get)     brightnessctl -m | awk -F, '{print $3}' ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
-  esac
-  exit 0
-fi
-
-dev="$(find_backlight)" || {
-  printf 'mba-bright: no backlight device; install brightnessctl from step 10\n' >&2
-  exit 1
+  local hud
+  hud="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/mba-osd"
+  if [[ ! -x "$hud" ]]; then
+    hud="$(command -v mba-osd 2>/dev/null || true)"
+  fi
+  if [[ -z "$hud" || ! -x "$hud" ]]; then
+    return 0
+  fi
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$hud" --show --mode brightness </dev/null >/dev/null 2>&1 &
+  else
+    nohup "$hud" --show --mode brightness </dev/null >/dev/null 2>&1 &
+  fi
 }
 
-cur="$(cat "$dev/brightness")"
-max="$(cat "$dev/max_brightness")"
+dev="$(find_backlight || true)"
+if [[ -z "$dev" ]] && ! command -v brightnessctl >/dev/null 2>&1; then
+  printf 'mba-bright: no backlight device; install brightnessctl from step 10\n' >&2
+  exit 1
+fi
 
+read_level() {
+  if [[ -n "$dev" ]]; then
+    cat "$dev/brightness"
+  else
+    brightnessctl -m | awk -F, '{print $3}'
+  fi
+}
+
+read_max() {
+  if [[ -n "$dev" ]]; then
+    cat "$dev/max_brightness"
+  else
+    brightnessctl -m | awk -F, '{print $5}'
+  fi
+}
+
+write_level() {
+  local target="$1"
+  if [[ -n "$dev" ]]; then
+    if [[ -n "${MBA_BACKLIGHT_DIR:-}" ]] || ! command -v brightnessctl >/dev/null 2>&1; then
+      printf '%s\n' "$target" >"$dev/brightness"
+      return
+    fi
+  fi
+  brightnessctl set "$target" -q
+}
+
+cur="$(read_level)"
+max="$(read_max)"
+((max > 0)) || { printf 'mba-bright: invalid max brightness\n' >&2; exit 1; }
+
+cmd="${1:-get}"
 case "$cmd" in
-  up)
+  -h|--help) usage; exit 0 ;;
+  get) printf '%s\n' "$cur"; exit 0 ;;
+  percent) printf '%s%%\n' "$(( (cur * 100 + max / 2) / max ))"; exit 0 ;;
+  blocks) printf '%d/%d\n' "$(( (cur * BLOCKS + max / 2) / max ))" "$BLOCKS"; exit 0 ;;
+  up|down)
     shift || true
-    target=$((cur + max * ${1:-10} / 100))
-    ;;
-  down)
-    shift || true
-    target=$((cur - max * ${1:-10} / 100))
+    delta=$(( max * ${1:-10} / 100 ))
+    if [[ "$cmd" == up ]]; then target=$((cur + delta)); else target=$((cur - delta)); fi
     ;;
   set)
     shift || true
     target="${1:?set needs a value}"
     ;;
-  percent)
-    printf '%s%%\n' "$((cur * 100 / max))"
-    exit 0
+  step)
+    shift || true
+    dir="${1:?step needs up or down}"
+    [[ "$dir" == up || "$dir" == down ]] || { usage >&2; exit 2; }
+    block=$(( (cur * BLOCKS + max / 2) / max ))
+    if ((cur <= 0)); then
+      if [[ "$dir" == up ]]; then
+        block=1
+      else
+        block=0
+      fi
+    else
+      ((block < 1)) && block=1
+      if [[ "$dir" == up ]]; then block=$((block + 1)); else block=$((block - 1)); fi
+      if ((block < 1)); then block=1; fi
+    fi
+    if ((block > BLOCKS)); then block=$BLOCKS; fi
+    target=$(( (block * max + BLOCKS / 2) / BLOCKS ))
     ;;
-  get)
-    printf '%s\n' "$cur"
-    exit 0
-    ;;
-  -h|--help) usage; exit 0 ;;
   *)
     usage >&2
     exit 2
@@ -84,10 +185,10 @@ esac
 if ((target > max)); then target=$max; fi
 if ((target < 0)); then target=0; fi
 
-if ! printf '%s\n' "$target" >"$dev/brightness" 2>/dev/null; then
-  printf 'mba-bright: cannot write %s/brightness\n' "$dev" >&2
-  printf '  run: sudo ./install.sh --apply --only display\n' >&2
-  exit 1
+write_level "$target"
+
+if ((osd)); then
+  notify_osd "$(( (target * BLOCKS + max / 2) / max ))"
 fi
 
 printf '%s\n' "$target"

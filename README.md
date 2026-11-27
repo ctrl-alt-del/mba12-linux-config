@@ -54,8 +54,8 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | `40-display` | Adds `acpi_backlight=native` (this machine only exposes the 15-step ACPI backlight), udev permissions for the keyboard backlight, sleep/resume restore hook | yes |
 | `45-xorg` | Persists libinput touchpad tuning; installs a TearFree drop-in (no-op on this Xorg stack, see `docs/desktop.md`) | re-login |
 | `50-power` | TLP profile (turbo off on battery, Wi-Fi powersave off), mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
-| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config` into `~/.local/bin` | – |
-| `70-desktop` | Idle/DPMS policy, Mac-style shortcuts, 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, keyboard-backlight idle helper | re-login |
+| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd` into `~/.local/bin` | – |
+| `70-desktop` | Idle/DPMS policy, Mac-style shortcuts, 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
 | `90-verify` | Post-install checks with actionable hints | – |
 
 User settings (step 70) are written through the running session's D-Bus, so

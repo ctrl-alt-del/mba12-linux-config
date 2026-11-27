@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""mba-osd - macOS-style on-screen volume HUD for the mba12 setup.
+"""mba-osd - macOS-style HUD for volume, brightness and keyboard backlight.
 
 The daemon owns a small always-resident GTK window and listens on a FIFO in
-the user runtime directory. `mba-volume` pokes that FIFO after changing the
-sink; the daemon re-reads PipeWire itself, so it always displays the state
-that actually landed. A transient FIFO byte can never leave the HUD showing
-an old level.
+the user runtime directory. `mba-volume`, `mba-bright` and `kbd-backlight`
+poke that FIFO after changing the hardware; the daemon re-reads the actual
+state itself, so it always displays the level that landed. A transient FIFO
+byte can never leave the HUD showing an old level.
 
-The look follows the classic macOS volume overlay (2001-2023): a translucent
-dark rounded square in the middle of the screen, a white speaker, and 16
-segments. When muted, the segments are replaced by the word "Mute" and the
-speaker is struck through. It holds for a moment, then fades out.
+The look follows the classic macOS overlay (2001-2023): a translucent dark
+rounded square in the middle of the screen, a white icon, and 16 segments.
+Volume shows a speaker (or the word "Mute" when muted); screen brightness
+shows a sun; keyboard backlight shows a keyboard. It holds for a moment,
+then fades out.
 
 This is deliberately not a notification: xfce4-notifyd draws a large white
 bubble in the corner, which is the opposite of the macOS HUD.
@@ -57,8 +58,22 @@ FADE_INTERVAL_MS = 20
 
 PACTL = shutil.which("pactl") or "/usr/bin/pactl"
 RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/mba12-{os.getuid()}"
-LOCK_PATH = os.path.join(RUNTIME_DIR, "mba12-osd.lock")
-FIFO_PATH = os.path.join(RUNTIME_DIR, "mba12-osd.fifo")
+LOCK_PATH = os.path.join(RUNTIME_DIR, "mba12-hud.lock")
+FIFO_PATH = os.path.join(RUNTIME_DIR, "mba12-hud.fifo")
+BRIGHTNESS_STATE = os.path.join(RUNTIME_DIR, "mba12-hud-brightness")
+KEYBOARD_STATE = os.path.join(RUNTIME_DIR, "mba12-hud-keyboard")
+
+MODE_VOLUME = "volume"
+MODE_BRIGHTNESS = "brightness"
+MODE_KEYBOARD = "keyboard"
+MODES = (MODE_VOLUME, MODE_BRIGHTNESS, MODE_KEYBOARD)
+MODE_BYTES = {b"v": MODE_VOLUME, b"b": MODE_BRIGHTNESS, b"k": MODE_KEYBOARD}
+
+BACKLIGHT_CANDIDATES = (
+    "/sys/class/backlight/intel_backlight",
+    "/sys/class/backlight/acpi_video0",
+)
+KBD_LED_CANDIDATES = ("/sys/class/leds/smc::kbd_backlight",)
 
 CSS = b"""
 window { background-color: transparent; }
@@ -102,6 +117,103 @@ def read_volume() -> tuple[int, bool] | None:
     filled = min(BLOCKS, max(0, (raw + STEP // 2) // STEP))
     muted = "yes" in mute.stdout.lower()
     return filled, muted
+
+
+# ---------------------------------------------------------------------------
+# Brightness state
+
+
+def read_int(path: str) -> int | None:
+    try:
+        with open(path, "r", encoding="ascii") as handle:
+            return int(handle.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def find_backlight() -> str | None:
+    override = os.environ.get("MBA_BACKLIGHT_DIR")
+    if override:
+        return override if os.path.isfile(os.path.join(override, "brightness")) else None
+    for candidate in BACKLIGHT_CANDIDATES:
+        if os.path.isfile(os.path.join(candidate, "brightness")):
+            return candidate
+    try:
+        for name in sorted(os.listdir("/sys/class/backlight")):
+            candidate = os.path.join("/sys/class/backlight", name)
+            if os.path.isfile(os.path.join(candidate, "brightness")):
+                return candidate
+    except OSError:
+        pass
+    return None
+
+
+def find_keyboard_led() -> str | None:
+    override = os.environ.get("MBA_KBD_LED_DIR")
+    if override:
+        return override if os.path.isfile(os.path.join(override, "brightness")) else None
+    for candidate in KBD_LED_CANDIDATES:
+        if os.path.isfile(os.path.join(candidate, "brightness")):
+            return candidate
+    try:
+        for name in sorted(os.listdir("/sys/class/leds")):
+            if "kbd_backlight" in name:
+                candidate = os.path.join("/sys/class/leds", name)
+                if os.path.isfile(os.path.join(candidate, "brightness")):
+                    return candidate
+    except OSError:
+        pass
+    return None
+
+
+def level_blocks(level: int, maximum: int) -> int:
+    if maximum <= 0:
+        return 0
+    return min(BLOCKS, max(0, (level * BLOCKS + maximum // 2) // maximum))
+
+
+def read_sysfs_blocks(directory: str | None) -> int | None:
+    if not directory:
+        return None
+    level = read_int(os.path.join(directory, "brightness"))
+    maximum = read_int(os.path.join(directory, "max_brightness"))
+    if level is None or maximum is None:
+        return None
+    return level_blocks(level, maximum)
+
+
+def read_blocks_file(path: str) -> int | None:
+    try:
+        with open(path, "r", encoding="ascii") as handle:
+            return min(BLOCKS, max(0, int(handle.read().strip())))
+    except (OSError, ValueError):
+        return None
+
+
+def read_brightness() -> int | None:
+    blocks = read_sysfs_blocks(find_backlight())
+    if blocks is not None:
+        return blocks
+    return read_blocks_file(BRIGHTNESS_STATE)
+
+
+def read_keyboard() -> int | None:
+    blocks = read_sysfs_blocks(find_keyboard_led())
+    if blocks is not None:
+        return blocks
+    return read_blocks_file(KEYBOARD_STATE)
+
+
+def read_state(mode: str) -> tuple[int, bool] | None:
+    if mode == MODE_VOLUME:
+        return read_volume()
+    if mode == MODE_BRIGHTNESS:
+        blocks = read_brightness()
+        return (blocks, False) if blocks is not None else None
+    if mode == MODE_KEYBOARD:
+        blocks = read_keyboard()
+        return (blocks, False) if blocks is not None else None
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -270,23 +382,39 @@ class Hud:
 
     # -- state --------------------------------------------------------------
 
-    def _theme_icon(self, name: str) -> str:
+    def _theme_icon(self, *names: str) -> str:
         theme = Gtk.IconTheme.get_default()
-        if theme is not None and theme.has_icon(name):
-            return name
-        if theme is not None and theme.has_icon("audio-volume-high"):
-            return "audio-volume-high"
-        return name
+        if theme is not None:
+            for name in names:
+                if theme.has_icon(name):
+                    return name
+        return names[-1]
 
-    def _set_icon(self, name: str) -> None:
-        name = self._theme_icon(name)
+    def _set_icon(self, *names: str) -> None:
+        name = self._theme_icon(*names)
         if name == self.icon_name:
             return
         self.icon.set_from_icon_name(name, Gtk.IconSize.DIALOG)
         self.icon.set_pixel_size(ICON_SIZE)
         self.icon_name = name
 
-    def _update(self, filled: int, muted: bool) -> None:
+    def _update(self, filled: int, muted: bool, mode: str = MODE_VOLUME) -> None:
+        if mode == MODE_BRIGHTNESS:
+            self.stack.set_visible_child_name("blocks")
+            self.mute_label.hide()
+            self.blocks.show()
+            self.blocks.set_filled(filled)
+            self._set_icon("weather-clear-symbolic", "display-brightness-symbolic")
+            return
+
+        if mode == MODE_KEYBOARD:
+            self.stack.set_visible_child_name("blocks")
+            self.mute_label.hide()
+            self.blocks.show()
+            self.blocks.set_filled(filled)
+            self._set_icon("input-keyboard-symbolic", "keyboard-brightness-symbolic")
+            return
+
         if muted:
             self.stack.set_visible_child_name("mute")
             self.mute_label.show()
@@ -362,12 +490,14 @@ class Hud:
             return False
         return True
 
-    def show_volume(self) -> None:
-        state = read_volume()
+    def show_state(self, mode: str = MODE_VOLUME) -> None:
+        if mode not in MODES:
+            mode = MODE_VOLUME
+        state = read_state(mode)
         if state is None:
             return
         filled, muted = state
-        self._update(filled, muted)
+        self._update(filled, muted, mode)
 
         self._cancel_timers()
         self.window.set_opacity(1.0)
@@ -375,6 +505,10 @@ class Hud:
         self.window.show()
         GLib.idle_add(self._after_map)
         self.hide_source = GLib.timeout_add(HOLD_MS, self._begin_fade)
+
+    def show_volume(self) -> None:
+        # Kept for callers from before the HUD supported other modes.
+        self.show_state(MODE_VOLUME)
 
 
 # ---------------------------------------------------------------------------
@@ -398,13 +532,15 @@ def open_lock() -> int | None:
     return fd
 
 
-def signal_existing() -> bool:
+def signal_existing(mode: str) -> bool:
+    if mode not in MODES:
+        mode = MODE_VOLUME
     try:
         fd = os.open(FIFO_PATH, os.O_WRONLY | os.O_NONBLOCK)
     except OSError:
         return False
     try:
-        os.write(fd, b"x")
+        os.write(fd, mode.encode("ascii")[:1])
     except OSError:
         pass
     finally:
@@ -424,8 +560,9 @@ def ensure_fifo() -> int | None:
 
 
 class Daemon:
-    def __init__(self, show: bool):
+    def __init__(self, show: bool, mode: str = MODE_VOLUME):
         self.show_initial = show
+        self.mode = mode if mode in MODES else MODE_VOLUME
         self.lock_fd: int | None = None
         self.fifo_fd: int | None = None
         self.hud: Hud | None = None
@@ -434,7 +571,7 @@ class Daemon:
         self.lock_fd = open_lock()
         if self.lock_fd is None:
             if self.show_initial:
-                signal_existing()
+                signal_existing(self.mode)
             return 0
 
         self.fifo_fd = ensure_fifo()
@@ -465,19 +602,27 @@ class Daemon:
 
     def _initial_show(self) -> bool:
         if self.hud is not None:
-            self.hud.show_volume()
+            self.hud.show_state(self.mode)
         return False
 
     def _on_fifo(self, fd: int, condition) -> bool:
-        try:
-            while os.read(fd, 4096):
-                pass
-        except BlockingIOError:
-            pass
-        except OSError:
-            return False
-        if condition & GLib.IO_IN and self.hud is not None:
-            self.hud.show_volume()
+        data = b""
+        while True:
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                break
+            except OSError:
+                return False
+            if not chunk:
+                break
+            data += chunk
+        if condition & GLib.IO_IN and data and self.hud is not None:
+            for byte in data:
+                mode = MODE_BYTES.get(bytes([byte]))
+                if mode is not None:
+                    self.mode = mode
+            self.hud.show_state(self.mode)
         return True
 
     def _quit(self, *_args) -> bool:
@@ -506,7 +651,7 @@ class Daemon:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="macOS-style volume HUD for the mba12 setup",
+        description="macOS-style volume/brightness HUD for the mba12 setup",
     )
     parser.add_argument(
         "--show",
@@ -518,11 +663,17 @@ def main() -> int:
         action="store_true",
         help="start resident without showing anything (autostart)",
     )
+    parser.add_argument(
+        "--mode",
+        choices=MODES,
+        default=MODE_VOLUME,
+        help="HUD mode for --show (default: volume)",
+    )
     args = parser.parse_args()
     if args.show and args.quiet:
         parser.error("--show and --quiet are mutually exclusive")
 
-    return Daemon(show=args.show).run()
+    return Daemon(show=args.show, mode=args.mode).run()
 
 
 if __name__ == "__main__":

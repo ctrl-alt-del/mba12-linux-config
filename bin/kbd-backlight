@@ -4,25 +4,54 @@
 # Requires the udev rule from scripts/40-display.sh and membership in the
 # "video" group; otherwise it explains what is missing and exits non-zero.
 #
-#   kbd-backlight up|down [step]|on|off|toggle|set N|get
+#   kbd-backlight [--osd] up|down [step]|step up|down|on|off|toggle|set N|get|blocks
+#
+# The F5/F6 keys use "step", which moves exactly one of the 16 HUD segments
+# and allows 0 (off). "up"/"down" keep the older one-fifth-of-range step for
+# scripts and manual use.
 
 set -euo pipefail
 
 LED_DIR="${MBA_KBD_LED_DIR:-/sys/class/leds/smc::kbd_backlight}"
 BRIGHTNESS="$LED_DIR/brightness"
 MAX_FILE="$LED_DIR/max_brightness"
+BLOCKS=16
+RUNDIR="${XDG_RUNTIME_DIR:-/tmp/mba12-$(id -u)}"
+OSD_FIFO="$RUNDIR/mba12-hud.fifo"
+OSD_STATE="$RUNDIR/mba12-hud-keyboard"
+osd=0
 
 usage() {
   cat <<'EOF'
-Usage: kbd-backlight [up|down [step]|on|off|toggle|set N|get]
+Usage: kbd-backlight [--osd] [up|down [step]|step up|down|on|off|toggle|set N|get|blocks]
 
   up/down [step]  change by step (default: 1/5 of the range)
+  step up/down    move one 1/16 HUD segment (0 = off)
   on/off          full brightness / off
   toggle          switch between off and full
   set N           absolute value, 0..max
   get             print the current value
+  blocks          print the current level as N/16
+
+Options:
+  --osd           show the on-screen HUD after changing the level
+  -h, --help      show this help and exit
 EOF
 }
+
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    --osd) osd=1 ;;
+    --no-osd) osd=0 ;;
+    *) args+=("$arg") ;;
+  esac
+done
+set -- "${args[@]}"
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+  usage
+  exit 0
+fi
 
 if [[ ! -r "$MAX_FILE" || ! -r "$BRIGHTNESS" ]]; then
   printf 'kbd-backlight: %s not found\n' "$LED_DIR" >&2
@@ -37,10 +66,42 @@ if ((step < 1)); then
   step=1
 fi
 
+notify_osd() {
+  if ((!osd)) || [[ -n "${MBA_NO_OSD:-}" ]]; then
+    return 0
+  fi
+  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    return 0
+  fi
+  if [[ -d "$RUNDIR" && -w "$RUNDIR" ]]; then
+    printf '%s\n' "$1" >"$OSD_STATE" 2>/dev/null || true
+  fi
+  if [[ -p "$OSD_FIFO" ]] && command -v timeout >/dev/null 2>&1; then
+    if timeout 0.2 bash -c 'printf k > "$1"' _ "$OSD_FIFO" 2>/dev/null; then
+      return 0
+    fi
+  fi
+
+  local hud
+  hud="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/mba-osd"
+  if [[ ! -x "$hud" ]]; then
+    hud="$(command -v mba-osd 2>/dev/null || true)"
+  fi
+  if [[ -z "$hud" || ! -x "$hud" ]]; then
+    return 0
+  fi
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$hud" --show --mode keyboard </dev/null >/dev/null 2>&1 &
+  else
+    nohup "$hud" --show --mode keyboard </dev/null >/dev/null 2>&1 &
+  fi
+}
+
 cmd="${1:-get}"
 case "$cmd" in
   -h|--help) usage; exit 0 ;;
   get) printf '%s\n' "$cur"; exit 0 ;;
+  blocks) printf '%d/%d\n' "$(( (cur * BLOCKS + max / 2) / max ))" "$BLOCKS"; exit 0 ;;
   up)
     shift || true
     delta="${1:-$step}"
@@ -50,6 +111,16 @@ case "$cmd" in
     shift || true
     delta="${1:-$step}"
     target=$((cur - delta))
+    ;;
+  step)
+    shift || true
+    dir="${1:?step needs up or down}"
+    [[ "$dir" == up || "$dir" == down ]] || { usage >&2; exit 2; }
+    block=$(( (cur * BLOCKS + max / 2) / max ))
+    if [[ "$dir" == up ]]; then block=$((block + 1)); else block=$((block - 1)); fi
+    if ((block < 0)); then block=0; fi
+    if ((block > BLOCKS)); then block=$BLOCKS; fi
+    target=$(( (block * max + BLOCKS / 2) / BLOCKS ))
     ;;
   on) target=$max ;;
   off) target=0 ;;
@@ -75,6 +146,10 @@ if ! printf '%s\n' "$target" >"$BRIGHTNESS" 2>/dev/null; then
   printf '    sudo ./install.sh --apply --only display\n' >&2
   printf '    sudo usermod -aG video %s\n' "${USER:-$(id -un)}" >&2
   exit 1
+fi
+
+if ((osd)); then
+  notify_osd "$(( (target * BLOCKS + max / 2) / max ))"
 fi
 
 printf '%s\n' "$target"
