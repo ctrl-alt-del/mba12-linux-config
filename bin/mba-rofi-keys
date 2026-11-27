@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Handle the Mac show-windows/app-launcher keys while rofi is open.
+
+Rofi grabs the keyboard while it runs, so the Xfce shortcuts cannot see a
+second press.  Raw XInput2 events are still delivered to us.  This helper is
+started by mba-rofi for the lifetime of one rofi process:
+
+  * pressing the key that opened the current mode closes rofi
+  * pressing the other key kills rofi and opens the other mode
+
+Modes: window (top-right window switcher), drun (top-right app launcher),
+run (top-right command runner).
+
+Usage: mba-rofi-keys MODE ROFI_PID
+"""
+
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+
+# Keycodes on this MacBookAir5,2 (see docs/desktop.md):
+#   show-windows (F3 label)      -> 128 / XF86LaunchA
+#   app-launcher (F4 label)      -> 212 / XF86LaunchB
+KEY_WINDOWS = 128
+KEY_APPS = 212
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROFI = os.path.join(HERE, "mba-rofi")
+
+_stop = False
+
+
+def _terminate(proc):
+    if proc is not None:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+
+def _close(pid):
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        pass
+
+
+def _switch(pid, mode):
+    """Kill the current rofi and start the other mode after it exits."""
+    script = "sleep 0.2; exec %s %s" % (shlex.quote(ROFI), shlex.quote(mode))
+    subprocess.Popen(
+        ["/bin/sh", "-c", script],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    _close(pid)
+
+
+def main():
+    global _stop
+
+    if len(sys.argv) != 3:
+        print("Usage: mba-rofi-keys MODE ROFI_PID", file=sys.stderr)
+        return 2
+
+    mode = sys.argv[1]
+    try:
+        pid = int(sys.argv[2])
+    except ValueError:
+        print("mba-rofi-keys: ROFI_PID must be an integer", file=sys.stderr)
+        return 2
+
+    if mode not in ("window", "drun", "run"):
+        print("mba-rofi-keys: unknown mode: %s" % mode, file=sys.stderr)
+        return 2
+
+    proc = None
+    try:
+        try:
+            cmd = ["xinput", "test-xi2", "--root"]
+            if shutil.which("stdbuf"):
+                cmd = ["stdbuf", "-oL", "-eL"] + cmd
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+            )
+        except FileNotFoundError:
+            return 0
+
+        def stop(_signum, _frame):
+            global _stop
+            _stop = True
+            _terminate(proc)
+
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+
+        raw = False
+        for line in proc.stdout:
+            if _stop:
+                break
+            text = line.strip()
+            if text.startswith("EVENT type") and "RawKeyPress" in text:
+                raw = True
+                continue
+            if not raw:
+                continue
+            if not text.startswith("detail:"):
+                continue
+            raw = False
+            try:
+                code = int(text.split()[1])
+            except (IndexError, ValueError):
+                continue
+
+            if mode == "window":
+                if code == KEY_WINDOWS:
+                    _close(pid)
+                    return 0
+                if code == KEY_APPS:
+                    _switch(pid, "apps")
+                    return 0
+            elif mode == "drun":
+                if code == KEY_APPS:
+                    _close(pid)
+                    return 0
+                if code == KEY_WINDOWS:
+                    _switch(pid, "windows")
+                    return 0
+            else:  # run
+                if code == KEY_WINDOWS:
+                    _switch(pid, "windows")
+                    return 0
+                if code == KEY_APPS:
+                    _switch(pid, "apps")
+                    return 0
+    finally:
+        _terminate(proc)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

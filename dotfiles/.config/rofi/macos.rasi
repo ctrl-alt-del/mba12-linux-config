@@ -1,0 +1,86 @@
+/* macOS Spotlight-ish rofi theme for the mba12 setup.
+ *
+ * Deliberately close to macOS Spotlight: a narrow dark rounded panel in the
+ * top-right corner, a quiet search field, and one blue selected row. It works
+ * for both drun (F4 / Super+Space) and window (F3).
+ */
+
+* {
+    background-color: transparent;
+    text-color: #f5f5f7;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    spacing: 0;
+}
+
+window {
+    location: north east;
+    anchor: north east;
+    x-offset: -24px;
+    y-offset: 48px;
+    width: 560px;
+    padding: 14px;
+    background-color: #1e1e1ee6;
+    border: 1px;
+    border-color: #ffffff26;
+    border-radius: 18px;
+}
+
+mainbox {
+    spacing: 8px;
+}
+
+inputbar {
+    padding: 11px 14px;
+    spacing: 10px;
+    background-color: #ffffff12;
+    border-radius: 12px;
+    children: [prompt, entry, case-indicator];
+}
+
+prompt {
+    text-color: #ffffff99;
+}
+
+entry {
+    text-color: #f5f5f7;
+}
+
+case-indicator {
+    text-color: #ffffff5c;
+}
+
+listview {
+    lines: 8;
+    spacing: 3px;
+    scrollbar: false;
+    background-color: transparent;
+}
+
+element {
+    padding: 9px 10px;
+    spacing: 12px;
+    background-color: transparent;
+    border-radius: 10px;
+}
+
+element selected {
+    background-color: #0a84ff;
+    text-color: #ffffff;
+}
+
+element-icon {
+    size: 27px;
+}
+
+element-text {
+    background-color: inherit;
+    text-color: inherit;
+    vertical-align: 0.5;
+}
+
+scrollbar {
+    width: 0;
+    border: 0;
+}

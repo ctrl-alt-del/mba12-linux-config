@@ -283,6 +283,37 @@ xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super>space'
 xfconf-query -c xfce4-keyboard-shortcuts -p '/xfwm4/custom/<Super>Left'
 ```
 
+## Rofi launcher
+
+```bash
+rofi -version
+ls -l ~/.config/rofi/config.rasi ~/.config/rofi/macos.rasi
+xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/XF86LaunchA
+xfconf-query -c xfce4-keyboard-shortcuts -p /commands/custom/XF86LaunchB
+xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super>space'
+```
+
+- If `mba-rofi apps` prints “rofi is not installed”, install the `rofi`
+  package (step 10) or point `MBA_ROFI_BIN` at the binary.
+- If the window opens but looks like the stock theme, the config
+  symlinks are missing; re-run step 60 or link them by hand.
+- If pressing the show-windows/app-launcher key again does not close rofi, or
+  the other key does not switch modes, check the per-window watcher:
+  `pgrep -af mba-rofi-keys` while rofi is open and
+  `xinput test-xi2 --root` should report raw keycodes 128/212 when the physical
+  keys are pressed. `mba-rofi` starts the watcher itself; it needs `xinput`
+  and `python3` (both installed by the desktop packages).
+- If Super alone still opens the Whisker menu, check that
+  `/commands/custom/Super_L` is `/bin/true` and restart xfsettingsd once:
+  `xfsettingsd --replace --daemon`. Do not set it to an empty string;
+  xfsettingsd then raises a “Failed to launch shortcut” dialog.
+- To restore the menu, remove the custom Super_L entry or set it to
+  `xfce4-popup-whiskermenu`.
+- The top-row show-windows key emits `XF86LaunchA` (keycode 128); the
+  app-launcher key emits `XF86LaunchB` (keycode 212). `Fn+F3`/`Fn+F4` emits
+  plain `F3`/`F4`, which is intentionally unbound. Do not replace `Ctrl+F3`/`Ctrl+F4` (workspace switching) or
+  `Alt+F4` (close window); those are xfwm4 bindings.
+
 ## Hibernate
 
 `systemctl hibernate` failing with "Not enough swap space" is expected here:

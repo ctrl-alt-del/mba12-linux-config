@@ -47,15 +47,15 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | Step | Effect | Reboot? |
 | --- | --- | --- |
 | `00-preflight` | Confirms model/distro/root; prints current state | – |
-| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `powertop`, `zram-tools`, `gammastep`, `xprintidle`, `wmctrl`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`… | – |
+| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `powertop`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`… | – |
 | `20-wifi` | Pins BCM43224 to `wl`, blacklists `brcmsmac`/`bcma`/`ssb`, disables NM Wi-Fi powersave | – |
 | `30-input` | Writes `options hid_apple fnmode=2` and applies it to the running kernel | sometimes |
 | `35-ime` | fcitx5 + Pinyin (`fcitx5-chinese-addons`), GTK2/3/4 and Qt5/6 frontends, `im-config` selection and a seeded Pinyin profile | logout |
 | `40-display` | Adds `acpi_backlight=native` (this machine only exposes the 15-step ACPI backlight), udev permissions for the keyboard backlight, sleep/resume restore hook | yes |
 | `45-xorg` | Persists libinput touchpad tuning; installs a TearFree drop-in (no-op on this Xorg stack, see `docs/desktop.md`) | re-login |
 | `50-power` | TLP profile (turbo off on battery, Wi-Fi powersave off), mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
-| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd` into `~/.local/bin` | – |
-| `70-desktop` | Idle/DPMS policy, Mac-style shortcuts, 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
+| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc` and `.config/rofi`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd`, `mba-rofi`, `mba-rofi-keys` into `~/.local/bin` | – |
+| `70-desktop` | Idle/DPMS policy, Mac-style shortcuts (show-windows/app-launcher keys open rofi; Super+Space opens rofi), 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
 | `90-verify` | Post-install checks with actionable hints | – |
 
 User settings (step 70) are written through the running session's D-Bus, so

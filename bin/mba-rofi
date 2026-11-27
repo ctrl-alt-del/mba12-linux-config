@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# mba-rofi - launch rofi in the mode used by the Mac-style keys.
+#
+#   mba-rofi windows   F3: switch between open windows
+#   mba-rofi apps      F4 / Super+Space: application launcher
+#   mba-rofi run       Super+R: run a command
+#
+# All modes use the same top-right Spotlight-style panel (macos.rasi). The
+# theme lives next to the config in ~/.config/rofi; keeping the wrapper here
+# means the xfce shortcut can use a stable absolute path and does not need to
+# expand $HOME itself.
+
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: mba-rofi [windows|apps|run]
+
+  windows   show open windows (rofi window mode)
+  apps      show the application launcher (rofi drun mode)
+  run       show the command runner (rofi run mode)
+USAGE
+}
+
+case "${1:-apps}" in
+  windows|window) show=window watch_mode=window ;;
+  apps|drun|launcher) show=drun watch_mode=drun ;;
+  run) show=run watch_mode=run ;;
+  -h|--help) usage; exit 0 ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+rofi="${MBA_ROFI_BIN:-$(command -v rofi 2>/dev/null || true)}"
+if [[ -z "$rofi" || ! -x "$rofi" ]]; then
+  printf 'mba-rofi: rofi is not installed\n' >&2
+  exit 1
+fi
+
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
+args=(-show "$show" -modes "$show")
+[[ -f "$config_dir/config.rasi" ]] && args+=(-config "$config_dir/config.rasi")
+[[ -f "$config_dir/macos.rasi" ]] && args+=(-theme "$config_dir/macos.rasi")
+
+# Rofi grabs the keyboard while it is open, so the Xfce shortcuts never see
+# the second press of the show-windows/app-launcher keys. The watcher reads
+# raw XInput2 events instead and closes or switches rofi. It is only needed
+# while rofi is alive, so it is started for this one invocation.
+watcher="$(dirname "$(readlink -f "$0")")/mba-rofi-keys"
+watcher_pid=""
+cleanup() {
+  if [[ -n "$watcher_pid" ]]; then
+    kill "$watcher_pid" 2>/dev/null || true
+    wait "$watcher_pid" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+"$rofi" "${args[@]}" &
+rofi_pid=$!
+if [[ -x "$watcher" ]]; then
+  "$watcher" "$watch_mode" "$rofi_pid" >/dev/null 2>&1 &
+  watcher_pid=$!
+fi
+
+set +e
+wait "$rofi_pid"
+rc=$?
+set -e
+exit "$rc"

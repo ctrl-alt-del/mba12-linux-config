@@ -100,7 +100,17 @@ check "Firefox VA-API prefs present" 'grep -rqs "media.ffmpeg.vaapi.enabled" "$H
 check "DPMS enabled" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-enabled 2>/dev/null)" == "true" ]]'
 check "night-light autostart installed" '[[ -f "$HOME/.config/autostart/mba12-night-light.desktop" ]]'
 check "keyboard-backlight idle autostart installed" '[[ -f "$HOME/.config/autostart/mba12-kbd-idle.desktop" ]]'
-check "Super+Space shortcut bound" '[[ -n "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>space" 2>/dev/null)" ]]'
+check "rofi installed" 'command -v rofi >/dev/null'
+check "helper mba-rofi on PATH" 'command -v mba-rofi >/dev/null'
+check "helper mba-rofi-keys on PATH" 'command -v mba-rofi-keys >/dev/null'
+check "rofi top-right theme installed" '[[ -f "$HOME/.config/rofi/macos.rasi" ]]'
+check "show-windows key opens rofi window switcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86LaunchA" 2>/dev/null)" == *"/mba-rofi windows" ]]'
+check "app-launcher key opens rofi application launcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86LaunchB" 2>/dev/null)" == *"/mba-rofi apps" ]]'
+check "Super+Space opens rofi application launcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>space" 2>/dev/null)" == *"/mba-rofi apps" ]]'
+check "Super+R opens rofi command runner" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>r" 2>/dev/null)" == *"/mba-rofi run" ]]'
+check "Super alone no longer opens Whisker" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/Super_L" 2>/dev/null)" == "/bin/true" ]]'
+check "wrong XF86Tools/XF86Launch5 bindings are absent" '[[ -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86Tools" 2>/dev/null || true)" && -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86Launch5" 2>/dev/null || true)" ]]'
+check "plain F3/F4 are not hijacked" '[[ -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/F3" 2>/dev/null || true)" && -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/F4" 2>/dev/null || true)" ]]'
 
 # --- dotfiles --------------------------------------------------------------
 check "shell rc is managed by this repo" '[[ -L "$HOME/.bashrc" && "$(readlink -f "$HOME/.bashrc")" == "$MBA_REPO_ROOT/dotfiles/.bashrc" ]]'

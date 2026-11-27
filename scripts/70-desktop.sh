@@ -35,14 +35,46 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 3
 # --- Mac-style shortcuts ---------------------------------------------------
 keybind() { xfconf_set xfce4-keyboard-shortcuts "$1" string "$2"; }
 
-# Command is Super (Mac layout preserved).
-keybind '/commands/custom/<Super>space'   'xfce4-appfinder -c'
+# Command is Super (Mac layout preserved). Super+Space is wired with the
+# rofi block below so a dotfiles-only run keeps the old appfinder fallback.
 keybind '/commands/custom/<Super>Return'  'x-terminal-emulator'
 keybind '/commands/custom/<Super>q'       'wmctrl -c :ACTIVE:'
 keybind '/commands/custom/<Super>h'       'wmctrl -r :ACTIVE: -b add,hidden'
 keybind '/commands/custom/<Super>l'       'xflock4'
 keybind '/commands/custom/<Super><Shift>3' 'xfce4-screenshooter -f'
 keybind '/commands/custom/<Super><Shift>4' 'xfce4-screenshooter -r'
+
+# --- rofi launcher ---------------------------------------------------------
+# The top-row show-windows key emits XF86LaunchA; the app-launcher key emits
+# XF86LaunchB. Fn+F3/F4 emits the plain F3/F4 keysyms, which are intentionally
+# left unbound so the hardware labels, not the Fn combinations, drive rofi.
+# Super+Space mirrors the macOS Spotlight key; Super+R is the command runner.
+# Keep xfce4-appfinder installed as the Alt+F2/Alt+F3 fallback.
+#
+# Xfce ships a read-only /commands/default/Super_L binding for the Whisker
+# menu. Overriding it with a no-op is the only way to stop Super alone from
+# opening that menu while leaving Super usable as a modifier for all the
+# Super+... shortcuts above and below. /bin/true is intentional: an empty
+# value makes xfsettingsd pop up "Failed to launch shortcut" on every press.
+if [[ -x "$HOME/.local/bin/mba-rofi" ]]; then
+  keybind '/commands/custom/XF86LaunchA'    "$HOME/.local/bin/mba-rofi windows"
+  keybind '/commands/custom/XF86LaunchB'    "$HOME/.local/bin/mba-rofi apps"
+  keybind '/commands/custom/<Super>space'   "$HOME/.local/bin/mba-rofi apps"
+  keybind '/commands/custom/<Super>r'       "$HOME/.local/bin/mba-rofi run"
+  keybind '/commands/custom/Super_L'        '/bin/true'
+  # Remove entries left by older revisions: plain F3/F4 hijacked the Fn
+  # combinations, and XF86Tools/XF86Launch5 were the wrong F13/F14 aliases.
+  for stale in /commands/custom/F3 /commands/custom/F4 \
+               /commands/custom/XF86Tools /commands/custom/XF86Launch5; do
+    if as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$stale" >/dev/null 2>&1; then
+      user_apply xfconf-query -c xfce4-keyboard-shortcuts -p "$stale" -r
+    fi
+  done
+else
+  warn "$HOME/.local/bin/mba-rofi missing; run --only dotfiles before desktop"
+  warn "falling back to xfce4-appfinder on Super+Space"
+  keybind '/commands/custom/<Super>space' 'xfce4-appfinder -c'
+fi
 
 # Workspaces on Super+1..4, tiling on Super+Left/Right.
 for i in 1 2 3 4; do

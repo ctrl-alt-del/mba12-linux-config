@@ -44,11 +44,26 @@ section "python helpers"
 if ! python3 -c 'import sys; p = sys.argv[1]; compile(open(p, encoding="utf-8").read(), p, "exec")' "$ROOT/bin/mba-osd"; then
   bad "bin/mba-osd does not compile"
 fi
+if ! python3 -c 'import sys; p = sys.argv[1]; compile(open(p, encoding="utf-8").read(), p, "exec")' "$ROOT/bin/mba-rofi-keys"; then
+  bad "bin/mba-rofi-keys does not compile"
+fi
 if ! NO_AT_BRIDGE=1 "$ROOT/bin/mba-osd" --help >/dev/null 2>&1; then
   bad "bin/mba-osd --help failed"
 fi
 if ! "$ROOT/bin/mba-volume" --help >/dev/null; then
   bad "bin/mba-volume --help failed"
+fi
+if ! "$ROOT/bin/mba-rofi" --help >/dev/null; then
+  bad "bin/mba-rofi --help failed"
+fi
+
+section "rofi theme"
+if command -v rofi >/dev/null; then
+  if ! rofi -no-config -theme "$ROOT/dotfiles/.config/rofi/macos.rasi" -dump-theme >/dev/null 2>&1; then
+    bad "rofi theme does not parse"
+  fi
+else
+  printf '  rofi not installed, skipping theme check\n'
 fi
 
 # ---------------------------------------------------------------------------
@@ -156,6 +171,10 @@ done
 [[ -x "$home2/.local/bin/mba-volume" ]] || bad "helper not installed: mba-volume"
 [[ -x "$home2/.local/bin/mba-osd" ]] || bad "helper not installed: mba-osd"
 [[ -x "$home2/.local/bin/mba-bright" ]] || bad "helper not installed: mba-bright"
+[[ -x "$home2/.local/bin/mba-rofi" ]] || bad "helper not installed: mba-rofi"
+[[ -x "$home2/.local/bin/mba-rofi-keys" ]] || bad "helper not installed: mba-rofi-keys"
+[[ -L "$home2/.config/rofi/config.rasi" ]] || bad "missing symlink: .config/rofi/config.rasi"
+[[ -L "$home2/.config/rofi/macos.rasi" ]] || bad "missing symlink: .config/rofi/macos.rasi"
 
 # The pre-existing file must be preserved in a timestamped backup.
 if ! compgen -G "$home2/.dotfiles-backup-*/.bashrc" >/dev/null; then

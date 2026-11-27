@@ -126,7 +126,10 @@ the existing `Super+E/P/R` bindings:
 
 | Keys | Action |
 | --- | --- |
-| `Super+Space` | application finder (Spotlight-like) |
+| `Super+Space` | rofi application launcher (top-right) |
+| Show windows key | rofi window switcher (top-right) |
+| App launcher key | rofi application launcher (top-right) |
+| `Super+R` | rofi command runner |
 | `Super+Return` | terminal |
 | `Super+Q` | close active window |
 | `Super+H` | minimize active window |
@@ -142,6 +145,64 @@ the existing `Super+E/P/R` bindings:
 `xfce4-keyboard-shortcuts` channel.
 
 `Super+Space` does not clash with the fcitx5 default (`Ctrl+Space`).
+
+Pressing Super alone no longer opens the Whisker menu. Xfce ships a read-only
+`/commands/default/Super_L` binding for that menu, so step 70 overrides the
+user-level `/commands/custom/Super_L` with `/bin/true`; Super still works as
+a modifier for every `Super+...` shortcut. An empty value is deliberately not
+used: xfsettingsd shows a “Failed to launch shortcut” dialog for an empty
+command. To restore the old behaviour, set
+`/commands/custom/Super_L` to `xfce4-popup-whiskermenu` (or delete the custom
+entry) and restart xfsettingsd.
+
+## Rofi launcher
+
+`rofi` is the primary Spotlight-like launcher, installed by step 10. Step 60
+symlinks the configuration:
+
+| Path | Purpose |
+| --- | --- |
+| `dotfiles/.config/rofi/config.rasi` | drun/window/run modes, Papirus icons, fuzzy sorting |
+| `dotfiles/.config/rofi/macos.rasi` | top-right Spotlight-style theme |
+| `bin/mba-rofi` | mode wrapper used by the shortcuts |
+| `bin/mba-rofi-keys` | raw-XInput2 watcher for same-key close / cross-key switch |
+
+`XF86LaunchA` (the top-row show-windows key) runs `mba-rofi windows`,
+`XF86LaunchB` (the app-launcher key) runs `mba-rofi apps`, `Super+Space`
+runs `mba-rofi apps`, and `Super+R` runs `mba-rofi run`. Every mode uses the
+same top-right Spotlight-style panel (`macos.rasi`).
+The plain `F3`/`F4` keysyms emitted by `Fn+F3`/`Fn+F4` are intentionally
+left unbound, so the hardware labels drive rofi and the function-key
+combinations stay free. The wrapper passes the
+theme explicitly, so it also works before the desktop's first session. The stock
+`xfce4-appfinder` is kept as the `Alt+F2`/`Alt+F3` fallback; nothing removes
+it, and the menu entries still work normally.
+
+Pressing the show-windows key again closes rofi; pressing the app-launcher key
+while the window switcher is open switches to the application launcher (and
+the reverse also works). Rofi grabs the keyboard while it is open, so the Xfce
+shortcuts cannot see that second press. `bin/mba-rofi` starts
+`bin/mba-rofi-keys` for the lifetime of each rofi process; the watcher reads
+raw XInput2 key events, which are still delivered while rofi holds the grab.
+
+All modes use the same top-right panel. Rofi cannot reproduce the macOS
+material blur, so the panel uses a translucent dark surface instead; the
+window switcher shows window titles and icons, and the app launcher shows
+Papirus icons.
+
+The watcher uses the two keycodes captured on this machine: `128`
+(`XF86LaunchA`, show windows) and `212` (`XF86LaunchB`, app launcher). It needs
+`xinput` (xcffib/X11 utilities are already part of the desktop packages). If the
+physical keys are remapped, update `KEY_WINDOWS`/`KEY_APPS` in
+`bin/mba-rofi-keys` to match `xinput test-xi2 --root`. The `Super+Space` and
+`Super+R` entries get the same close/switch behaviour while they are open;
+`run` has no same-key mode, so either key switches to windows/apps.
+
+The panel deliberately has no blurred backdrop: Xfce's compositor does not
+provide the macOS material blur, so it uses a translucent dark surface. To
+revert, remove the `XF86LaunchA`/`XF86LaunchB`/`Super+Space`/`Super+R` custom
+entries, remove the `/commands/custom/Super_L` override, and delete the
+`~/.config/rofi` symlinks; then restart xfsettingsd.
 
 ## Volume keys and HUD
 
