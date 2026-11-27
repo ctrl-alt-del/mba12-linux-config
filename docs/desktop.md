@@ -213,15 +213,19 @@ entry is visible. Step 70 disables that one switch and rebinds the keys through
 
 | Keys | Action |
 | --- | --- |
-| `F11` / `XF86AudioLowerVolume` | unmute, then lower one 1/16 step |
+| `F11` / `XF86AudioLowerVolume` | lower one 1/16 step; at the bottom, mute |
 | `F12` / `XF86AudioRaiseVolume` | unmute, then raise one 1/16 step |
 | `F10` / `XF86AudioMute` | toggle sink mute |
 | `XF86AudioMicMute` | toggle the default microphone mute |
 
 `mba-volume` uses exactly 16 steps (6.25% each), never exceeds 100%, and
 unmutes on either volume key. That last part is the macOS behaviour: pressing
-up while muted restores sound and raises the level in one press. The panel
-slider and scroll wheel are capped at 100% through the plugin's `volume-max`.
+up while muted restores sound and raises the level in one press. At the bottom
+of the scale the sink is muted, so the HUD switches to its `Mute` view; pressing
+down again at zero keeps that view. Pressing mute at zero restores the level
+that was showing before the transition to zero (or one step if no level was saved).
+The panel slider and scroll wheel are capped at 100% through the plugin's
+`volume-max`.
 
 `mba-osd` is a small resident GTK3 daemon. It draws a 176×176 translucent
 rounded HUD in the centre of the screen, with a speaker icon and 16 white

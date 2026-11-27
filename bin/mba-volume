@@ -18,6 +18,7 @@ RAW_MAX=65536
 STEP=$((RAW_MAX / BLOCKS))
 RUNDIR="${XDG_RUNTIME_DIR:-/tmp/mba12-$(id -u)}"
 LOCK_FILE="$RUNDIR/mba12-volume.lock"
+SAVED_FILE="$RUNDIR/mba12-volume-saved"
 OSD_FIFO="$RUNDIR/mba12-hud.fifo"
 
 usage() {
@@ -25,7 +26,7 @@ usage() {
 Usage: mba-volume up|down|mute|mic-mute|set PERCENT|status
 
   up            unmute and raise one 1/16 step (6.25%)
-  down          unmute and lower one 1/16 step
+  down          lower one 1/16 step; at zero, mute
   mute          toggle the sink mute
   mic-mute      toggle the default microphone mute
   set PERCENT   set an absolute level, 0-100, rounded to a 1/16 step
@@ -36,7 +37,8 @@ Options:
   --no-osd      do not show the on-screen HUD (also MBA_NO_OSD=1)
 
 The level is capped at 100%. The volume keys unmute first, so pressing up
-while muted both restores sound and raises the level.
+while muted both restores sound and raises the level. At zero the sink is
+muted; pressing mute restores the level it had before reaching zero.
 EOF
 }
 
@@ -138,6 +140,34 @@ unmute() {
   fi
 }
 
+mute_sink() {
+  if [[ "$muted" != "yes" ]]; then
+    LC_ALL=C pactl set-sink-mute @DEFAULT_SINK@ 1 >/dev/null ||
+      die "could not mute the default sink"
+    muted=yes
+  fi
+}
+
+# Remember the level that was showing before volume-down crossed into mute.
+# Pressing mute then restores it instead of leaving the HUD at zero bars.
+save_blocks() {
+  (( $1 > 0 )) || return 0
+  printf '%d\n' "$1" >"$SAVED_FILE" 2>/dev/null || true
+}
+
+saved_blocks() {
+  local saved=""
+  [[ -r "$SAVED_FILE" ]] || return 1
+  read -r saved <"$SAVED_FILE" || return 1
+  [[ "$saved" =~ ^[0-9]+$ ]] || return 1
+  ((saved >= 1 && saved <= BLOCKS)) || return 1
+  printf '%d\n' "$saved"
+}
+
+clear_saved() {
+  rm -f -- "$SAVED_FILE" 2>/dev/null || true
+}
+
 set_blocks() {
   local b="$1"
   if ((b < 0)); then
@@ -199,19 +229,34 @@ case "$action" in
     lock
     read_state
     if [[ "$muted" == "yes" ]]; then
-      LC_ALL=C pactl set-sink-mute @DEFAULT_SINK@ 0 >/dev/null ||
-        die "could not unmute the default sink"
+      if ((blocks == 0)); then
+        restore=1
+        if saved="$(saved_blocks)"; then
+          restore="$saved"
+        fi
+        set_blocks "$restore"
+      fi
+      unmute
+      clear_saved
     else
-      LC_ALL=C pactl set-sink-mute @DEFAULT_SINK@ 1 >/dev/null ||
-        die "could not mute the default sink"
+      mute_sink
+      clear_saved
     fi
     unlock
     ;;
   set)
     lock
     read_state
-    unmute
-    set_blocks "$(( (want_percent * BLOCKS + 50) / 100 ))"
+    target_blocks=$(( (want_percent * BLOCKS + 50) / 100 ))
+    if ((target_blocks == 0)); then
+      save_blocks "$blocks"
+      set_blocks 0
+      mute_sink
+    else
+      unmute
+      set_blocks "$target_blocks"
+      clear_saved
+    fi
     unlock
     ;;
   up)
@@ -219,13 +264,25 @@ case "$action" in
     read_state
     unmute
     set_blocks "$((blocks + 1))"
+    clear_saved
     unlock
     ;;
   down)
     lock
     read_state
-    unmute
-    set_blocks "$((blocks - 1))"
+    target_blocks=$((blocks - 1))
+    if ((target_blocks <= 0)); then
+      # macOS treats the bottom of the scale as muted: the HUD shows the mute
+      # view and one more press at zero still shows it. Keep the level we came
+      # from so the mute key can restore it.
+      save_blocks "$blocks"
+      set_blocks 0
+      mute_sink
+    else
+      unmute
+      set_blocks "$target_blocks"
+      clear_saved
+    fi
     unlock
     ;;
 esac

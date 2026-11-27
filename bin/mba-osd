@@ -415,7 +415,9 @@ class Hud:
             self._set_icon("input-keyboard-symbolic", "keyboard-brightness-symbolic")
             return
 
-        if muted:
+        # A zero-volume sink is silent even if the mute flag is off. macOS
+        # shows the mute glyph at the bottom of the scale, so do the same.
+        if muted or filled == 0:
             self.stack.set_visible_child_name("mute")
             self.mute_label.show()
             self.blocks.hide()
@@ -426,11 +428,7 @@ class Hud:
         self.mute_label.hide()
         self.blocks.show()
         self.blocks.set_filled(filled)
-        if filled == 0:
-            # 0% is not the same as muted: keep a speaker (one wave) instead of
-            # the crossed-out mute icon, or the HUD looks muted at zero.
-            self._set_icon("audio-volume-low-symbolic")
-        elif filled <= 5:
+        if filled <= 5:
             self._set_icon("audio-volume-low-symbolic")
         elif filled <= 11:
             self._set_icon("audio-volume-medium-symbolic")
