@@ -27,7 +27,7 @@ status() {
   print_facts
 
   printf '\nRepo expectations:\n'
-  local drv bl fnmode exp link
+  local drv bl fnmode exp link profile lid_ac lid_bat full design health
   drv="$(wifi_driver || true)"
   bl="$(backlight_devices)"
 
@@ -49,6 +49,30 @@ status() {
     warn_line "hibernate: swap smaller than RAM (expected, see docs/power.md)"
   else
     warn_line "hibernate resume not configured"
+  fi
+
+  profile="$(cat /etc/mba12/power-profile 2>/dev/null || echo auto)"
+  case "$profile" in
+    auto|performance|saver) ok_line "power profile: $profile" ;;
+    *) warn_line "power profile: unexpected value '${profile}'" ;;
+  esac
+  if [[ -x /usr/local/libexec/mba12-power ]]; then
+    ok_line "power-profile helper installed"
+  else
+    warn_line "power-profile helper missing (run --only power)"
+  fi
+  lid_ac="$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-ac 2>/dev/null || true)"
+  lid_bat="$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-battery 2>/dev/null || true)"
+  if [[ "$lid_ac" == "0" && "$lid_bat" == "1" ]]; then
+    ok_line "lid: suspend on battery, stay awake on AC"
+  else
+    warn_line "lid action (AC: ${lid_ac:-unset}, battery: ${lid_bat:-unset}; expected 0 / 1)"
+  fi
+  full="$(cat /sys/class/power_supply/BAT0/charge_full 2>/dev/null || true)"
+  design="$(cat /sys/class/power_supply/BAT0/charge_full_design 2>/dev/null || true)"
+  if [[ -n "$full" && -n "$design" && "$design" -gt 0 ]]; then
+    health="$(awk -v f="$full" -v d="$design" 'BEGIN { printf "%.0f", f * 100 / d }')"
+    ok_line "battery health ${health}% of design"
   fi
 
   printf '\nNext: ./install.sh (plan) or sudo ./install.sh --apply\n'

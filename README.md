@@ -53,9 +53,9 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | `35-ime` | fcitx5 + Pinyin (`fcitx5-chinese-addons`), GTK2/3/4 and Qt5/6 frontends, `im-config` selection and a seeded Pinyin profile | logout |
 | `40-display` | Adds `acpi_backlight=native` (this machine only exposes the 15-step ACPI backlight), udev permissions for the keyboard backlight, sleep/resume restore hook | yes |
 | `45-xorg` | Persists libinput touchpad tuning; installs a TearFree drop-in (no-op on this Xorg stack, see `docs/desktop.md`) | re-login |
-| `50-power` | TLP profile (turbo off on battery, Wi-Fi powersave off), mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
-| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc` and `.config/rofi`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd`, `mba-rofi`, `mba-rofi-keys` into `~/.local/bin` | – |
-| `70-desktop` | Idle/DPMS policy, Mac-style shortcuts (show-windows/app-launcher keys open rofi; Super+Space opens rofi), 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
+| `50-power` | TLP profile (Wi-Fi powersave off), lid-wake guard, `mba-power` CPU profiles, mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
+| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc` and `.config/rofi`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd`, `mba-rofi`, `mba-rofi-keys`, `mba-power`, `mba-battery` into `~/.local/bin` | – |
+| `70-desktop` | Idle/DPMS policy, lid suspends on battery and stays awake on AC, Mac-style shortcuts (show-windows/app-launcher keys open rofi; Super+Space opens rofi; Super+Shift+P picks the power profile), 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
 | `90-verify` | Post-install checks with actionable hints | – |
 
 User settings (step 70) are written through the running session's D-Bus, so
@@ -84,7 +84,8 @@ scripts/00..90          one concern per step, run in order
 scripts/wifi-ab.sh      manual A/B recipe for the two Wi-Fi drivers (root)
 config/                 static files installed into /etc, /usr/lib, udev
 dotfiles/               files symlinked into $HOME
-bin/                    helper commands (mba-bright, kbd-backlight, kbd-backlight-idle, mba-config)
+bin/                    helper commands (mba-bright, kbd-backlight, kbd-backlight-idle, mba-config, mba-power, mba-battery)
+libexec/                root helpers (mba12-power: CPU profile applier)
 docs/                   hardware, wifi, ime, desktop, backlight, power, install, maintenance, troubleshooting
 tests/run.sh            offline checks used by CI
 ```
@@ -104,6 +105,12 @@ tests/run.sh            offline checks used by CI
 - Default `fnmode=2` makes F1–F12 primary; `FNMODE=1` restores Apple-style
   media keys first, `FNMODE=3` keeps the kernel's auto mode.
 - Hibernate needs a larger swap LV; the LVM commands are in `docs/power.md`.
+- The battery has no charge limit under Linux: mainline `applesmc` cannot
+  write the SMC `BCLM` key, so `mba-battery care` can only remind you to
+  unplug at 80 % (`docs/power.md`).
+- Closing the lid while the Air is already asleep wakes it through `LID0`;
+  the sleep hook re-suspends a few seconds later. Without it the machine runs
+  with the lid shut and the panel off (`docs/power.md`).
 - `mbpfan` is optional and is only configured if the package is available.
 - The Xorg touchpad settings need a logout, not just a logoff of the app; the
   live `xinput` values apply immediately. TearFree is installed but this Xorg
@@ -130,6 +137,6 @@ tests/run.sh            offline checks used by CI
 - [docs/terminal.md](docs/terminal.md) — bash history search, prompt, fzf, tmux
 - [docs/opencode.md](docs/opencode.md) — OpenCode v2: package names, native install, PATH, completions
 - [docs/backlight.md](docs/backlight.md) — panel and keyboard backlight
-- [docs/power.md](docs/power.md) — TLP, fan curve, zram, earlyoom, suspend, hibernate
+- [docs/power.md](docs/power.md) — TLP, CPU profiles, lid/suspend, battery care, fan curve, zram, earlyoom, hibernate
 - [docs/maintenance.md](docs/maintenance.md) — post-install updates, Timeshift shim, rollback
 - [docs/troubleshooting.md](docs/troubleshooting.md) — symptom → fix index

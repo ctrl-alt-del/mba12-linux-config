@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# mba12-power - root half of bin/mba-power. Managed by mba12-linux-config.
+#
+#   mba12-power set <auto|performance|saver>   persist and apply a profile
+#   mba12-power apply                          re-apply the saved profile
+#   mba12-power show                           print what is active
+#
+# The CPU governor, turbo and frequency cap are owned here, not by TLP, so the
+# desktop choice survives charger plug/unplug (see config/tlp.d/10-mba12.conf).
+# scripts/50-power.sh installs this command with a NOPASSWD sudoers rule for
+# exactly this path; it only accepts the three profiles below and only writes
+# cpufreq sysfs files.
+
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+STATE="${MBA12_POWER_STATE:-/etc/mba12/power-profile}"
+CPUFREQ="${MBA12_POWER_CPUFREQ:-/sys/devices/system/cpu/cpufreq}"
+NO_TURBO="${MBA12_POWER_NO_TURBO:-/sys/devices/system/cpu/intel_pstate/no_turbo}"
+CAP_SAVER_KHZ=1600000
+DEFAULT_PROFILE=auto
+
+usage() {
+  cat <<'EOF'
+Usage: mba12-power <set PROFILE|apply|show>
+
+Profiles:
+  auto          performance on AC, balanced on battery (the default)
+  performance   performance governor, turbo enabled, full clock range
+  saver         schedutil, turbo off, 1.6 GHz cap
+EOF
+}
+
+valid() {
+  case "${1:-}" in
+    auto|performance|saver) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+ac_online() {
+  local d
+  for d in /sys/class/power_supply/*; do
+    [ -r "$d/type" ] && [ -r "$d/online" ] || continue
+    if [ "$(cat "$d/type" 2>/dev/null)" = Mains ] && [ "$(cat "$d/online" 2>/dev/null)" = 1 ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+stored_profile() {
+  local p=''
+  if [ -r "$STATE" ]; then
+    p="$(cat "$STATE" 2>/dev/null || true)"
+  fi
+  if valid "$p"; then
+    printf '%s' "$p"
+  else
+    printf '%s' "$DEFAULT_PROFILE"
+  fi
+}
+
+effective_mode() { # PROFILE -> performance|balanced|saver
+  case "$1" in
+    performance) printf 'performance' ;;
+    saver) printf 'saver' ;;
+    *)
+      if ac_online; then printf 'performance'; else printf 'balanced'; fi
+      ;;
+  esac
+}
+
+set_governor() { # GOVERNOR [CAP_KHZ]
+  local gov="$1" cap="${2:-}" policy max
+  for policy in "$CPUFREQ"/policy[0-9]*; do
+    [ -d "$policy" ] || continue
+    [ -w "$policy/scaling_governor" ] || continue
+    max="$(cat "$policy/cpuinfo_max_freq" 2>/dev/null || true)"
+    if [ -n "$max" ]; then
+      if [ -n "$cap" ] && [ "$cap" -gt "$max" ]; then
+        cap="$max"
+      fi
+      if [ -n "$cap" ]; then
+        printf '%s\n' "$cap" >"$policy/scaling_max_freq" 2>/dev/null || true
+      else
+        printf '%s\n' "$max" >"$policy/scaling_max_freq" 2>/dev/null || true
+      fi
+    fi
+    printf '%s\n' "$gov" >"$policy/scaling_governor" 2>/dev/null || true
+  done
+}
+
+set_turbo() { # 0 = allow, 1 = disable
+  [ -w "$NO_TURBO" ] || return 0
+  if ! printf '%s\n' "$1" >"$NO_TURBO" 2>/dev/null; then
+    logger -t mba12-power "cannot write $NO_TURBO" || true
+  fi
+}
+
+set_epp() { # performance|power, ignored where the CPU has no EPP
+  local policy
+  for policy in "$CPUFREQ"/policy[0-9]*; do
+    [ -w "$policy/energy_performance_preference" ] || continue
+    printf '%s\n' "$1" >"$policy/energy_performance_preference" 2>/dev/null || true
+  done
+}
+
+apply_mode() { # MODE
+  case "$1" in
+    performance)
+      set_governor performance ''
+      set_turbo 0
+      set_epp performance
+      ;;
+    balanced)
+      set_governor schedutil ''
+      set_turbo 1
+      set_epp power
+      ;;
+    saver)
+      set_governor schedutil "$CAP_SAVER_KHZ"
+      set_turbo 1
+      set_epp power
+      ;;
+    *)
+      logger -t mba12-power "refusing unknown mode '$1'"
+      return 1
+      ;;
+  esac
+  logger -t mba12-power "applied $1 (profile $(stored_profile))" || true
+}
+
+show() {
+  local profile mode power governor max turbo
+  profile="$(stored_profile)"
+  mode="$(effective_mode "$profile")"
+  power='battery'
+  if ac_online; then
+    power='ac'
+  fi
+  governor="$(cat "$CPUFREQ/policy0/scaling_governor" 2>/dev/null || true)"
+  max="$(cat "$CPUFREQ/policy0/scaling_max_freq" 2>/dev/null || true)"
+  turbo='?'
+  if [ -r "$NO_TURBO" ]; then
+    if [ "$(cat "$NO_TURBO" 2>/dev/null || printf '?')" = 0 ]; then
+      turbo='on'
+    else
+      turbo='off'
+    fi
+  fi
+  printf 'profile:  %s\n' "$profile"
+  printf 'mode:     %s (%s)\n' "$mode" "$power"
+  printf 'governor: %s\n' "${governor:-?}"
+  printf 'max-freq: %s\n' "${max:-?}"
+  printf 'turbo:    %s\n' "$turbo"
+}
+
+set_profile() {
+  local profile="$1"
+  if ! valid "$profile"; then
+    usage >&2
+    return 2
+  fi
+  mkdir -p -- "$(dirname -- "$STATE")"
+  printf '%s\n' "$profile" >"$STATE"
+  apply_mode "$(effective_mode "$profile")"
+}
+
+cmd="${1:-show}"
+case "$cmd" in
+  set)
+    if [ $# -ne 2 ]; then
+      usage >&2
+      exit 2
+    fi
+    set_profile "$2"
+    ;;
+  apply)
+    apply_mode "$(effective_mode "$(stored_profile)")"
+    ;;
+  show)
+    show
+    ;;
+  -h | --help | help)
+    usage
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

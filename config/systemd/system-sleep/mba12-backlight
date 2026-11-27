@@ -1,20 +1,32 @@
 #!/bin/sh
 # Managed by mba12-linux-config.
-# applesmc loses the keyboard backlight level across suspend on this Air.
-# Save it before sleep and restore it afterwards.
+# applesmc loses the keyboard backlight level across suspend on this Air, and
+# the panel backlight can come back at the wrong level (or blanked) after a
+# resume. Save both before sleep and restore them afterwards.
 LED=/sys/class/leds/smc::kbd_backlight
-STATE=/run/mba12-kbd-backlight
+BL=/sys/class/backlight/intel_backlight
+LED_STATE=/run/mba12-kbd-backlight
+BL_STATE=/run/mba12-panel-backlight
 
 case "$1" in
   pre)
     if [ -r "$LED/brightness" ]; then
-      cat "$LED/brightness" >"$STATE" 2>/dev/null || true
+      cat "$LED/brightness" >"$LED_STATE" 2>/dev/null || true
+    fi
+    if [ -r "$BL/brightness" ]; then
+      cat "$BL/brightness" >"$BL_STATE" 2>/dev/null || true
     fi
     ;;
   post)
-    if [ -r "$STATE" ] && [ -w "$LED/brightness" ]; then
-      cat "$STATE" >"$LED/brightness" 2>/dev/null || true
+    if [ -r "$LED_STATE" ] && [ -w "$LED/brightness" ]; then
+      cat "$LED_STATE" >"$LED/brightness" 2>/dev/null || true
     fi
-    rm -f "$STATE"
+    if [ -w "$BL/bl_power" ]; then
+      echo 0 >"$BL/bl_power" 2>/dev/null || true
+    fi
+    if [ -r "$BL_STATE" ] && [ -w "$BL/brightness" ]; then
+      cat "$BL_STATE" >"$BL/brightness" 2>/dev/null || true
+    fi
+    rm -f "$LED_STATE" "$BL_STATE"
     ;;
 esac

@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# mba-battery - battery health report and macOS-style charge care.
+#
+#   mba-battery status        charge, health, cycles, temperature, advice
+#   mba-battery care          login watcher: notify once per AC plug-in when
+#                             the pack reaches 80 %
+#   mba-battery care --once   evaluate once and print the message (testing)
+#
+# There is no charge limit on this hardware: mainline applesmc exposes
+# key_at_index_data read-only, so the SMC BCLM key cannot be written, and BAT0
+# has no charge_control_end_threshold. macOS parks the pack near 80 % on AC;
+# the only lever left here is telling the user when to unplug.
+
+set -euo pipefail
+
+SUPPLY="${MBA12_POWER_SUPPLY:-/sys/class/power_supply}"
+CARE_LEVEL="${MBA12_CARE_LEVEL:-80}"
+CARE_INTERVAL="${MBA12_CARE_INTERVAL:-60}"
+CARE_ONCE=0
+
+usage() {
+  cat <<'EOF'
+Usage: mba-battery <status|care> [--once]
+
+  status      show charge, health, cycles, temperature and a recommendation
+  care        watch the charger and notify at 80 % (once per plug-in)
+  care --once evaluate a single time and print the message
+EOF
+}
+
+read_attr() { # DIR ATTR
+  if [ -r "$1/$2" ]; then
+    cat "$1/$2" 2>/dev/null || true
+  fi
+}
+
+is_number() {
+  case "${1:-}" in
+    ''|*[!0-9]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+battery_dir() {
+  local d
+  for d in "$SUPPLY"/*; do
+    if [ -r "$d/type" ] && [ "$(cat "$d/type" 2>/dev/null)" = Battery ]; then
+      printf '%s' "$d"
+      return 0
+    fi
+  done
+  return 1
+}
+
+ac_online() {
+  local d
+  for d in "$SUPPLY"/*; do
+    [ -r "$d/type" ] && [ -r "$d/online" ] || continue
+    if [ "$(cat "$d/type" 2>/dev/null)" = Mains ] && [ "$(cat "$d/online" 2>/dev/null)" = 1 ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+notify() { # TITLE BODY
+  local title="$1" body="$2"
+  if [ "$CARE_ONCE" = 1 ] || [ -z "${DISPLAY:-}" ]; then
+    printf '%s: %s\n' "$title" "$body"
+    return 0
+  fi
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a 'mba12 charge care' -i battery-good "$title" "$body" || true
+  fi
+}
+
+advice() { # CAPACITY
+  local cap="${1:-}"
+  is_number "$cap" || return 0
+  if ac_online && [ "$cap" -ge "$CARE_LEVEL" ]; then
+    printf 'unplug when convenient: holding 100%% on AC is the avoidable wear\n'
+  elif ! ac_online && [ "$cap" -le 15 ]; then
+    printf 'plug in soon: deep discharges age the cells\n'
+  fi
+}
+
+status() {
+  local bat charge state cycles temp volts current health advice_text
+  local full design
+  if ! bat="$(battery_dir)"; then
+    printf 'mba-battery: no battery found under %s\n' "$SUPPLY" >&2
+    exit 1
+  fi
+  charge="$(read_attr "$bat" capacity)"
+  state="$(read_attr "$bat" status)"
+  cycles="$(read_attr "$bat" cycle_count)"
+  temp="$(read_attr "$bat" temp)"
+  volts="$(read_attr "$bat" voltage_now)"
+  current="$(read_attr "$bat" current_now)"
+  full="$(read_attr "$bat" charge_full)"
+  design="$(read_attr "$bat" charge_full_design)"
+  printf 'charge    %s %% (%s)\n' "${charge:-?}" "${state:-?}"
+  if is_number "$full" && is_number "$design" && [ "$design" -gt 0 ]; then
+    health="$(awk -v f="$full" -v d="$design" 'BEGIN { printf "%.1f", f * 100 / d }')"
+    printf 'health    %s %% of design (%s / %s mAh)\n' \
+      "$health" $((full / 1000)) $((design / 1000))
+  fi
+  [ -n "$cycles" ] && printf 'cycles    %s\n' "$cycles"
+  if is_number "$temp"; then
+    printf 'temp      %s C\n' "$(awk -v t="$temp" 'BEGIN { printf "%.1f", t / 10 }')"
+  fi
+  if is_number "$volts"; then
+    printf 'voltage   %s V\n' "$(awk -v v="$volts" 'BEGIN { printf "%.2f", v / 1000000 }')"
+  fi
+  if is_number "$current"; then
+    printf 'current   %s A\n' "$(awk -v i="$current" 'BEGIN { printf "%.2f", i / 1000000 }')"
+  fi
+  if ac_online; then
+    printf 'ac        connected\n'
+  else
+    printf 'ac        disconnected\n'
+  fi
+  advice_text="$(advice "$charge")"
+  if [ -n "$advice_text" ]; then
+    printf 'advice    %s\n' "$advice_text"
+  fi
+}
+
+care() {
+  local bat cap was_ac=0 notified=0
+  if ! bat="$(battery_dir)"; then
+    printf 'mba-battery: no battery found under %s\n' "$SUPPLY" >&2
+    exit 1
+  fi
+  while :; do
+    cap="$(read_attr "$bat" capacity)"
+    if ac_online; then
+      if [ "$was_ac" = 0 ]; then
+        notified=0
+      fi
+      was_ac=1
+      if [ "$notified" = 0 ] && is_number "$cap" && [ "$cap" -ge "$CARE_LEVEL" ]; then
+        notify "Battery at ${cap}%" \
+          'Unplug the charger when convenient: this Mac has no charge limit under Linux, and staying full is the avoidable wear.'
+        notified=1
+      fi
+    else
+      was_ac=0
+    fi
+    if [ "$CARE_ONCE" = 1 ]; then
+      return 0
+    fi
+    sleep "$CARE_INTERVAL"
+  done
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+  status) status ;;
+  care)
+    if [ "${2:-}" = '--once' ]; then
+      CARE_ONCE=1
+    fi
+    care
+    ;;
+  -h|--help|help) usage ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

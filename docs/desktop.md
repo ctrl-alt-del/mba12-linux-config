@@ -12,9 +12,10 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Idle | DPMS standby/off on AC | 10 / 20 min |
 | Idle | Suspend after inactivity, battery | 20 min |
 | Idle | Suspend after inactivity, AC | never |
-| Lid | On battery | suspend (already the case) |
-| Lid | On AC | **left untouched** |
+| Lid | On battery / on AC | suspend / keep running |
 | Critical battery | Action | shut down (hibernate is unavailable) |
+| Power profile | `mba-power` picker | `auto` at install, `Super+Shift+P` |
+| Battery care | 80 % charge notification | once per AC plug-in |
 | Display | `Xft/DPI` | 96 (stock) |
 | Trackpad | Xorg/libinput options | see below |
 | Rendering | TearFree | installed, but ignored on this Xorg stack |
@@ -38,9 +39,13 @@ xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/critical-power-actio
 8 GiB RAM), so a critical battery shuts down cleanly instead of failing to
 hibernate. If you later grow swap (`docs/power.md`), change this to `2`.
 
-The AC lid action is deliberately not written: closing the lid on AC keeps the
-current default. The battery action stays at suspend (value `1`), and
-"lock screen when going to sleep" stays enabled.
+Lid actions are asymmetric: suspend on battery (value `1`), keep running on
+AC (value `0`, XFCE's stock AC action). On the charger the Air is used with
+the lid shut, so closing it there must not end the session; on battery it
+sleeps like macOS. Both values are written explicitly so a manual change is
+reset on the next run. "Lock screen when going to sleep" stays enabled. The
+lid-close wake bug and the hook that fixes it are described in
+[power.md](power.md).
 
 Change anything in **Settings → Power Manager**, or with `xfconf-query`; the
 step is idempotent and reports `unchanged:` for keys that already match.
@@ -138,6 +143,7 @@ the existing `Super+E/P/R` bindings:
 | `Super+Left/Right` | tile window left/right |
 | `Super+Shift+3` | full-screen screenshot |
 | `Super+Shift+4` | region screenshot |
+| `Super+Shift+P` | power profile picker (`mba-power menu`) |
 
 `wmctrl` and `xflock4` do the window/lock work. Change or remove them in
 **Settings → Keyboard → Application Shortcuts**; they are ordinary

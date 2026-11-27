@@ -18,8 +18,10 @@ if ! user_session_bus; then
 fi
 
 # --- idle / DPMS / lid -----------------------------------------------------
-# AC lid action is deliberately left alone: "do nothing on AC" is an explicit
-# choice, so this script only makes the existing defaults explicit.
+# Deliberate lid policy: closing the lid suspends on battery and keeps the
+# machine running on AC (the stock XFCE AC action; the Air is used with the
+# lid shut on the charger). Both values are written explicitly so a manual
+# change is reset on the next run.
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-enabled bool true
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-battery-sleep uint 5
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-battery-off uint 10
@@ -27,6 +29,7 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-sleep uint 10
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-off uint 20
 xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-battery uint 20
 xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-ac uint 0
+xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-ac uint 0
 xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-battery uint 1
 xfconf_set xfce4-power-manager /xfce4-power-manager/lock-screen-suspend-hibernate bool true
 # Hibernate is unavailable (swap < RAM); shut down cleanly at critical level.
@@ -43,6 +46,13 @@ keybind '/commands/custom/<Super>h'       'wmctrl -r :ACTIVE: -b add,hidden'
 keybind '/commands/custom/<Super>l'       'xflock4'
 keybind '/commands/custom/<Super><Shift>3' 'xfce4-screenshooter -f'
 keybind '/commands/custom/<Super><Shift>4' 'xfce4-screenshooter -r'
+
+# Power profile picker: Super+Shift+P opens the mba-power rofi menu.
+if [[ -x "$HOME/.local/bin/mba-power" ]]; then
+  keybind '/commands/custom/<Super><Shift>p' "$HOME/.local/bin/mba-power menu"
+else
+  warn "mba-power missing; run --only dotfiles to install the profile picker"
+fi
 
 # --- rofi launcher ---------------------------------------------------------
 # The top-row show-windows key emits XF86LaunchA; the app-launcher key emits
@@ -243,6 +253,24 @@ NoDisplay=true
 EOF
 else
   warn "kbd-backlight-idle not installed yet; run --only dotfiles first"
+fi
+
+# --- battery charge care ---------------------------------------------------
+# This Air's SMC is not writable under mainline applesmc, so there is no
+# charge limit to set (see docs/power.md). The watcher is the honest
+# alternative: one notification per AC plug-in when the pack reaches 80 %.
+if [[ -x "$MBA_REPO_ROOT/bin/mba-battery" ]]; then
+  install_user_file "$HOME/.config/autostart/mba12-charge-care.desktop" 0644 <<EOF
+[Desktop Entry]
+Type=Application
+Name=Battery charge care
+Comment=Notify at 80 % on AC, where macOS would stop charging (mba12-linux-config)
+Exec=$HOME/.local/bin/mba-battery care
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+else
+  warn "mba-battery helper missing from the repo"
 fi
 
 # --- volume HUD daemon -----------------------------------------------------

@@ -16,6 +16,7 @@
 | Webcam missing | uvcvideo not bound | [Webcam](#webcam) |
 | Bluetooth device not pairing | adapter rfkill or service | [Bluetooth](#bluetooth) |
 | Hibernate fails immediately | swap < RAM | [Hibernate](#hibernate) |
+| Lid closed, machine hot, screen stays black after resume | lid-close wakes it from S3 (`LID0`) | [Suspend](#suspend) |
 | Wake from suspend needs two presses | USB/PCI wake configuration | [Suspend](#suspend) |
 | Touchpad feel unchanged after install | Xorg defaults need a logout | [Desktop tuning](#desktop-tuning) |
 | Tearing still visible | TearFree is ignored on this Xorg stack; try a compositor | [Desktop tuning](#desktop-tuning) |
@@ -327,8 +328,18 @@ cat /sys/power/mem_sleep            # expect s2idle [deep]
 journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
 ```
 
-- If the machine wakes immediately, a USB device is armed for wakeup:
-  `grep . /sys/bus/usb/devices/*/power/wakeup`.
+- **Closing the lid while the machine is asleep wakes it, and the panel stays
+  dark.** On this Air the `LID0` GPE fires on the lid-close edge. The system
+  resumes with the lid shut and the display never comes back — this is the
+  "screen stays black after resume" failure. Step 50 installs
+  `/usr/lib/systemd/system-sleep/mba12-lid-guard`, which re-suspends when the
+  lid is still closed a few seconds after such a wake; opening the lid wakes
+  it normally. Check `journalctl -t mba12-lid-guard -b`.
+- If the machine wakes immediately with the lid **open**, a USB device is
+  armed for wakeup: `grep . /sys/bus/usb/devices/*/power/wakeup`.
+- If the guard is not enough, disable the lid as a wake source and wake with
+  the keyboard instead: `echo LID0 | sudo tee /proc/acpi/wakeup` (temporary;
+  see [power.md](power.md) for the persistent unit).
 - If a key press is required twice, the first press is consumed by the
   embedded controller; this is a hardware quirk, not a configuration error.
 - After resume, Wi-Fi may take a few seconds to reassociate; `nmcli` shows it.

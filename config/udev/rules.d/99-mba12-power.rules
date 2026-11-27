@@ -1,0 +1,4 @@
+# Managed by mba12-linux-config.
+# Re-apply the CPU profile when AC is plugged or unplugged, so the "auto"
+# profile can follow the power source without TLP touching the governor.
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mba12-power.service"

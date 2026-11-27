@@ -1,0 +1,13 @@
+# Managed by mba12-linux-config.
+# Applies the saved CPU power profile at boot, and again whenever the charger
+# is plugged or unplugged (see config/udev/rules.d/99-mba12-power.rules).
+[Unit]
+Description=Apply the mba12 CPU power profile
+ConditionPathIsDirectory=/sys/devices/system/cpu/cpufreq
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/mba12-power apply
+
+[Install]
+WantedBy=multi-user.target

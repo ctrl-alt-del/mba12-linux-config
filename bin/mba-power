@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# mba-power - switch the CPU power profile, macOS-style.
+#
+#   mba-power              show the current profile and live CPU state
+#   mba-power auto         performance on AC, balanced on battery (default)
+#   mba-power performance  performance governor, turbo on, full clock range
+#   mba-power saver        turbo off, 1.6 GHz cap
+#   mba-power menu         pick a profile from a rofi menu (Super+Shift+P)
+#
+# The sysfs writes are done by /usr/local/libexec/mba12-power through sudo.
+# scripts/50-power.sh installs a NOPASSWD rule for exactly that helper, so
+# switching does not ask for a password; without the rule this prints how to
+# install it instead of hanging on a prompt.
+
+set -euo pipefail
+
+HELPER="${MBA12_POWER_HELPER:-/usr/local/libexec/mba12-power}"
+STATE="${MBA12_POWER_STATE:-/etc/mba12/power-profile}"
+CPUFREQ="${MBA12_POWER_CPUFREQ:-/sys/devices/system/cpu/cpufreq}"
+NO_TURBO="${MBA12_POWER_NO_TURBO:-/sys/devices/system/cpu/intel_pstate/no_turbo}"
+
+usage() {
+  cat <<'EOF'
+Usage: mba-power [auto|performance|saver|status|menu]
+
+  auto          performance on AC, balanced on battery (default)
+  performance   performance governor, turbo on, full clock range
+  saver         turbo off, 1.6 GHz cap
+  status        show the saved profile and the live CPU state
+  menu          pick a profile from a rofi menu
+
+Without an argument the current state is printed.
+EOF
+}
+
+ac_online() {
+  local d
+  for d in /sys/class/power_supply/*; do
+    [ -r "$d/type" ] && [ -r "$d/online" ] || continue
+    if [ "$(cat "$d/type" 2>/dev/null)" = Mains ] && [ "$(cat "$d/online" 2>/dev/null)" = 1 ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+stored_profile() {
+  local p=''
+  if [ -r "$STATE" ]; then
+    p="$(cat "$STATE" 2>/dev/null || true)"
+  fi
+  case "$p" in
+    auto|performance|saver) printf '%s' "$p" ;;
+    *) printf 'auto' ;;
+  esac
+}
+
+effective_mode() { # PROFILE -> performance|balanced|saver
+  case "$1" in
+    performance) printf 'performance' ;;
+    saver) printf 'saver' ;;
+    *)
+      if ac_online; then printf 'performance'; else printf 'balanced'; fi
+      ;;
+  esac
+}
+
+status() {
+  local profile mode power governor max turbo
+  profile="$(stored_profile)"
+  mode="$(effective_mode "$profile")"
+  power='battery'
+  if ac_online; then
+    power='ac'
+  fi
+  governor="$(cat "$CPUFREQ/policy0/scaling_governor" 2>/dev/null || true)"
+  max="$(cat "$CPUFREQ/policy0/scaling_max_freq" 2>/dev/null || true)"
+  turbo='?'
+  if [ -r "$NO_TURBO" ]; then
+    if [ "$(cat "$NO_TURBO" 2>/dev/null || printf '?')" = 0 ]; then
+      turbo='on'
+    else
+      turbo='off'
+    fi
+  fi
+  printf 'profile:  %s\n' "$profile"
+  printf 'mode:     %s (%s)\n' "$mode" "$power"
+  printf 'governor: %s\n' "${governor:-?}"
+  printf 'max-freq: %s\n' "${max:-?}"
+  printf 'turbo:    %s\n' "$turbo"
+}
+
+set_profile() {
+  local want="$1"
+  case "$want" in
+    auto|performance|saver) ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
+  esac
+  if [ ! -x "$HELPER" ]; then
+    printf 'mba-power: %s is missing; run: sudo ./install.sh --apply --only power\n' "$HELPER" >&2
+    exit 1
+  fi
+  if ! sudo -n -- "$HELPER" set "$want"; then
+    printf 'mba-power: switching needs the sudo rule installed by step 50.\n' >&2
+    printf 'mba-power: run: sudo ./install.sh --apply --only power\n' >&2
+    exit 1
+  fi
+  status
+}
+
+menu() {
+  local choice theme
+  if ! command -v rofi >/dev/null 2>&1; then
+    printf 'mba-power: rofi is not installed\n' >&2
+    exit 1
+  fi
+  theme="$HOME/.config/rofi/macos.rasi"
+  if [ -r "$theme" ]; then
+    choice="$(printf '%s\n' 'Automatic' 'High performance' 'Battery saver' |
+      rofi -dmenu -i -p 'Power profile' -theme "$theme")" || exit 0
+  else
+    choice="$(printf '%s\n' 'Automatic' 'High performance' 'Battery saver' |
+      rofi -dmenu -i -p 'Power profile')" || exit 0
+  fi
+  case "$choice" in
+    Automatic) set_profile auto ;;
+    'High performance') set_profile performance ;;
+    'Battery saver') set_profile saver ;;
+    *) exit 0 ;;
+  esac
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+  status|show) status ;;
+  auto|performance|saver) set_profile "$cmd" ;;
+  menu) menu ;;
+  -h|--help|help) usage ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

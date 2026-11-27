@@ -8,6 +8,7 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 fail=0
 hw=""
+pw=""
 
 section() { printf '\n== %s ==\n' "$*"; }
 bad()     { printf '  FAIL: %s\n' "$*"; fail=1; }
@@ -29,7 +30,7 @@ done < <(find "$ROOT" -type f -not -path '*/.git/*' -not -path '*/.research/*' -
 # ---------------------------------------------------------------------------
 section "shellcheck"
 if command -v shellcheck >/dev/null 2>&1; then
-  mapfile -t scripts < <(find "$ROOT/scripts" "$ROOT/lib" "$ROOT/bin" -type f | sort)
+  mapfile -t scripts < <(find "$ROOT/scripts" "$ROOT/lib" "$ROOT/bin" "$ROOT/libexec" -type f | sort)
   scripts+=("$ROOT/install.sh")
   if ! shellcheck -x -S error "${scripts[@]}"; then
     bad "shellcheck reported errors"
@@ -102,9 +103,65 @@ printf '0\n' >"$hw/bright/brightness"
 [[ "$(keyboard on --no-osd)" == "160" ]] || bad "kbd-backlight on: expected 160"
 
 # ---------------------------------------------------------------------------
+section "power profiles and battery"
+pw="$(mktemp -d)"
+mkdir -p "$pw/cpufreq/policy0" "$pw/ps/BAT0" "$pw/ps/ADP1"
+printf 'performance\n' >"$pw/profile"
+printf 'performance\n' >"$pw/cpufreq/policy0/scaling_governor"
+printf '2800000\n' >"$pw/cpufreq/policy0/scaling_max_freq"
+printf '2800000\n' >"$pw/cpufreq/policy0/cpuinfo_max_freq"
+printf '0\n' >"$pw/no_turbo"
+printf 'Battery\n' >"$pw/ps/BAT0/type"
+printf '85\n' >"$pw/ps/BAT0/capacity"
+printf 'Charging\n' >"$pw/ps/BAT0/status"
+printf '6252000\n' >"$pw/ps/BAT0/charge_full"
+printf '7000000\n' >"$pw/ps/BAT0/charge_full_design"
+printf '28\n' >"$pw/ps/BAT0/cycle_count"
+printf '275\n' >"$pw/ps/BAT0/temp"
+printf '12000000\n' >"$pw/ps/BAT0/voltage_now"
+printf '920000\n' >"$pw/ps/BAT0/current_now"
+printf 'Mains\n' >"$pw/ps/ADP1/type"
+printf '1\n' >"$pw/ps/ADP1/online"
+
+if ! "$ROOT/bin/mba-power" --help >/dev/null; then
+  bad "mba-power --help failed"
+fi
+if ! "$ROOT/bin/mba-battery" --help >/dev/null; then
+  bad "mba-battery --help failed"
+fi
+
+power_env=(MBA12_POWER_STATE="$pw/profile" MBA12_POWER_CPUFREQ="$pw/cpufreq" MBA12_POWER_NO_TURBO="$pw/no_turbo")
+if ! env "${power_env[@]}" "$ROOT/bin/mba-power" status >"$pw/power-status" 2>&1; then
+  bad "mba-power status failed"
+fi
+grep -q '^profile:  performance' "$pw/power-status" || bad "mba-power status did not report the stored profile"
+if ! env "${power_env[@]}" "$ROOT/libexec/mba12-power" show >"$pw/helper-show" 2>&1; then
+  bad "mba12-power show failed"
+fi
+grep -q '^profile:  performance' "$pw/helper-show" || bad "mba12-power show did not report the stored profile"
+
+if ! MBA12_POWER_SUPPLY="$pw/ps" "$ROOT/bin/mba-battery" status >"$pw/battery-status" 2>&1; then
+  bad "mba-battery status failed"
+fi
+grep -q '^health    89.3 %' "$pw/battery-status" || bad "mba-battery status: expected 89.3 % health"
+grep -q '^advice    unplug' "$pw/battery-status" || bad "mba-battery status: expected unplug advice at 85 % on AC"
+if ! MBA12_POWER_SUPPLY="$pw/ps" "$ROOT/bin/mba-battery" care --once >"$pw/care.log" 2>&1; then
+  bad "mba-battery care --once failed"
+fi
+grep -q 'Unplug the charger' "$pw/care.log" || bad "mba-battery care --once did not warn at 85 % on AC"
+printf '50\n' >"$pw/ps/BAT0/capacity"
+if ! MBA12_POWER_SUPPLY="$pw/ps" "$ROOT/bin/mba-battery" care --once >"$pw/care-quiet.log" 2>&1; then
+  bad "mba-battery care --once failed below the threshold"
+fi
+if [[ -s "$pw/care-quiet.log" ]]; then
+  cat "$pw/care-quiet.log"
+  bad "mba-battery care --once should stay quiet at 50 %"
+fi
+
+# ---------------------------------------------------------------------------
 section "installer dry run"
 tmp="$(mktemp -d)"
-trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi' EXIT INT TERM
+trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi; if [[ -n "$pw" ]]; then rm -rf -- "$pw"; fi' EXIT INT TERM
 
 mkdir -p "$tmp/home" "$tmp/bin"
 printf '#!/bin/sh\necho "sudo was called during a dry run" >&2\nexit 99\n' >"$tmp/bin/sudo"
@@ -124,6 +181,13 @@ fi
 if ! grep -q '\[plan\]' "$tmp/plan.log"; then
   cat "$tmp/plan.log"
   bad "dry run printed no planned actions"
+fi
+
+if ! grep -q 'mba12-lid-guard' "$tmp/plan.log"; then
+  bad "dry run does not install the lid-wake guard"
+fi
+if ! grep -q 'mba12-power.service' "$tmp/plan.log"; then
+  bad "dry run does not install the power-profile service"
 fi
 
 if [[ -n "$(find "$tmp/home" -mindepth 1 -print -quit)" ]]; then
@@ -173,6 +237,8 @@ done
 [[ -x "$home2/.local/bin/mba-bright" ]] || bad "helper not installed: mba-bright"
 [[ -x "$home2/.local/bin/mba-rofi" ]] || bad "helper not installed: mba-rofi"
 [[ -x "$home2/.local/bin/mba-rofi-keys" ]] || bad "helper not installed: mba-rofi-keys"
+[[ -x "$home2/.local/bin/mba-power" ]] || bad "helper not installed: mba-power"
+[[ -x "$home2/.local/bin/mba-battery" ]] || bad "helper not installed: mba-battery"
 [[ -L "$home2/.config/rofi/config.rasi" ]] || bad "missing symlink: .config/rofi/config.rasi"
 [[ -L "$home2/.config/rofi/macos.rasi" ]] || bad "missing symlink: .config/rofi/macos.rasi"
 

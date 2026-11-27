@@ -1,0 +1,73 @@
+#!/bin/sh
+# Managed by mba12-linux-config.
+#
+# Closing the lid while this Air is already in S3 wakes it through the LID0
+# GPE: the machine comes back with the panel dark and stays awake, which is
+# the "lid shut, hot machine, black screen on resume" failure. Wake-on-lid-open
+# is worth keeping, so LID0 stays armed and this hook undoes the spurious
+# wake: a few seconds after the resume, if the lid is still closed, suspend
+# again. Opening the lid then wakes the machine normally.
+#
+# systemd-sleep runs the "post" phase; that phase starts a transient timer
+# which calls this script again with "recheck" (the timer survives the
+# teardown of systemd-sleep's cgroup).
+
+set -u
+
+LID=/proc/acpi/button/lid/LID0/state
+LIMIT_FILE=/run/mba12-lid-guard
+LIMIT_COUNT=6
+LIMIT_WINDOW=600
+DELAY=10
+
+lid_closed() {
+	[ -r "$LID" ] || return 1
+	grep -q 'closed' "$LID" 2>/dev/null
+}
+
+recheck() {
+	now=$(date +%s) || return 0
+	first=$now
+	count=0
+
+	lid_closed || return 0
+
+	if [ -r "$LIMIT_FILE" ]; then
+		read -r first count <"$LIMIT_FILE" 2>/dev/null || true
+	fi
+	case "${first:-}" in
+		'' | *[!0-9]*) first=$now ;;
+	esac
+	case "${count:-}" in
+		'' | *[!0-9]*) count=0 ;;
+	esac
+	if [ $((now - first)) -gt "$LIMIT_WINDOW" ]; then
+		first=$now
+		count=0
+	fi
+	if [ "$count" -ge "$LIMIT_COUNT" ]; then
+		logger -t mba12-lid-guard \
+			'woke with the lid closed but the re-suspend limit is reached; staying awake'
+		return 0
+	fi
+	printf '%s %s\n' "$first" $((count + 1)) >"$LIMIT_FILE"
+	logger -t mba12-lid-guard 'woke with the lid closed; suspending again'
+	systemctl suspend || logger -t mba12-lid-guard 'systemctl suspend failed'
+}
+
+case "${1:-}" in
+	post)
+		lid_closed || exit 0
+		command -v systemd-run >/dev/null 2>&1 || exit 0
+		# AccuracySec: the default timer slack is one minute, which would
+		# turn the ten-second delay into a minute of fan noise.
+		systemd-run --quiet --collect --on-active="$DELAY" \
+			--timer-property=AccuracySec=1s \
+			--description='mba12: re-suspend after a lid-close wake' \
+			/usr/lib/systemd/system-sleep/mba12-lid-guard recheck >/dev/null 2>&1 || true
+		;;
+	recheck)
+		recheck
+		;;
+esac
+exit 0

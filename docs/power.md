@@ -12,20 +12,135 @@ works but drains several percent per hour and can wake hot. Step 50 only
 touches this if the default is not `deep` (then it adds
 `mem_sleep_default=deep`).
 
-Suspend with `systemctl suspend`, the lid, or the XFCE power menu. Lid
-behaviour is an XFCE setting (**Power Manager → System → When laptop lid is
-closed**); the repo does not override it.
+Suspend with `systemctl suspend`, the lid, or the XFCE power menu.
+
+## Lid behaviour
+
+The lid policy is deliberately asymmetric (step 70):
+
+```bash
+$ xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-battery
+1          # suspend
+$ xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-ac
+0          # do nothing
+```
+
+On battery, closing the lid suspends, like macOS. On AC the machine keeps
+running with the lid shut: the Air is used that way on the charger (long
+downloads, an external display), so the lid must not end the session. That is
+also XFCE's stock AC action, but step 70 writes both values explicitly so a
+manual change is reset on the next run. Change them in **Settings → Power
+Manager → System**.
+
+`/etc/systemd/logind.conf.d/10-mba12-lid.conf` repeats the policy for logind
+(`HandleLidSwitch=suspend` on battery, `HandleLidSwitchExternalPower=ignore`
+on AC). XFCE takes a `handle-lid-switch` inhibitor, so logind only acts when
+the desktop is not running; it reads the drop-in at start, so that fallback
+takes effect at the next boot.
+
+## The lid-close wake and the black screen
+
+On this Air, closing the lid while the machine is **already in S3** wakes it
+through the `LID0` GPE. It then keeps running with the panel dark — the
+"resume failed, the screen stays black" report. The kernel is fine (resume
+takes ~200 ms); the display never comes back because the embedded controller
+still thinks the lid is shut.
+
+Wake-on-lid-open is worth keeping, so `LID0` stays armed and step 50 installs
+a sleep hook instead:
+
+`/usr/lib/systemd/system-sleep/mba12-lid-guard` — after a resume, if the lid
+is still closed, it starts a 10 s transient timer. If the lid is still closed
+then, the timer suspends the machine again. Opening the lid wakes it normally,
+panel on. Six re-suspends per 10 minutes are allowed, so a misbehaving device
+cannot keep the machine in a wake loop.
+
+```bash
+journalctl -t mba12-lid-guard -b
+cat /proc/acpi/button/lid/LID0/state
+```
+
+If the guard is not enough, the documented fallback is to stop the lid from
+waking the machine at all; the keyboard (or the power button, if `XHC1` is
+disabled too) then wakes it:
+
+```bash
+echo LID0 | sudo tee /proc/acpi/wakeup     # temporary, until reboot
+```
+
+Persist it with a one-shot unit:
+
+```ini
+[Unit]
+Description=Disable lid wake on the MacBook Air
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo LID0 > /proc/acpi/wakeup'
+[Install]
+WantedBy=multi-user.target
+```
+
+`LID0` is only a wake source; the lid switch itself keeps working.
+
+## Power profiles
+
+`mba-power` switches the CPU governor, turbo and frequency cap at runtime:
+
+```bash
+$ mba-power status
+profile:  auto
+mode:     performance (ac)
+governor: performance
+max-freq: 2800000
+turbo:    on
+```
+
+| Profile | On AC | On battery |
+| --- | --- | --- |
+| `auto` | performance, turbo on | schedutil, turbo off, full range |
+| `performance` | performance, turbo on | same |
+| `saver` | schedutil, turbo off, 1.6 GHz cap | same |
+
+`mba-power auto|performance|saver`, or `mba-power menu` for a rofi picker
+(**Super+Shift+P**). The choice is stored in `/etc/mba12/power-profile` and
+survives reboots and charger plug/unplug: `/usr/local/libexec/mba12-power` is
+run by `mba12-power.service` at boot and by a udev rule on AC changes.
+
+Why not TLP? TLP re-applies its AC/battery governor on every power-source
+change, overwriting the user's choice a second later. TLP therefore no longer
+sets `CPU_SCALING_GOVERNOR_*`, `CPU_ENERGY_PERF_POLICY_*` or `CPU_BOOST_*`
+(step 50 restarts it so old values are forgotten); it still handles Wi-Fi,
+sound, runtime PM, USB autosuspend and SATA APM.
+
+Switching needs no password: step 50 installs `/etc/sudoers.d/mba12-power`, a
+`NOPASSWD` rule for exactly that helper (validated with `visudo -c`). The
+helper accepts only `auto`, `performance` and `saver` and only writes cpufreq
+sysfs files.
+
+## Battery care
+
+The pack is 47.5 Wh of 53.2 Wh design (≈89% health, 28 cycles). There is **no
+charge limit on this hardware**: mainline `applesmc` exposes `key_at_index_data`
+read-only, so the SMC `BCLM` key cannot be written, and `BAT0` has no
+`charge_control_end_threshold`. macOS holds the pack near 80% on AC; Linux
+cannot, so this repo does the next best thing:
+
+- `mba-battery status` reports charge, health, cycles, temperature, current
+  and a one-line recommendation.
+- The `mba-battery care` autostart watcher sends one notification per AC
+  plug-in when the pack reaches 80%: unplugging then is the main avoidable
+  wear factor. Below 80% and on battery it stays quiet.
+- The thermal policy (fan curve, turbo off on battery, restricted CPU in
+  `saver`) keeps the pack cooler, which matters as much as the charge level
+  on this chassis.
 
 ## TLP
 
-`/etc/tlp.d/10-mba12.conf`:
+`/etc/tlp.d/10-mba12.conf` keeps the non-CPU settings:
 
-- `powersave` governor and `power` energy-perf policy on battery,
-  `performance` on AC.
-- **Turbo off on battery.** Ivy Bridge in an 11" chassis heats up fast; the
-  last few hundred MHz cost far more heat than they are worth.
 - **Wi-Fi powersave off** on both profiles — see [wifi.md](wifi.md).
 - `SOUND_POWER_SAVE_ON_BAT=1`, runtime PM, USB autosuspend, SATA ALPM.
+- CPU policy is not here; `mba-power` owns it (above).
 
 TLP conflicts with `power-profiles-daemon`; step 50 disables the latter if it
 is enabled.

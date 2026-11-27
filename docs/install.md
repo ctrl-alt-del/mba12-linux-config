@@ -103,6 +103,13 @@ System files installed by this repo (remove to uninstall):
 /etc/NetworkManager/conf.d/99-mba12-wifi-powersave.conf
 /etc/udev/rules.d/99-mba12-backlight.rules
 /usr/lib/systemd/system-sleep/mba12-backlight
+/usr/lib/systemd/system-sleep/mba12-lid-guard
+/etc/systemd/logind.conf.d/10-mba12-lid.conf
+/usr/local/libexec/mba12-power
+/etc/systemd/system/mba12-power.service
+/etc/udev/rules.d/99-mba12-power.rules
+/etc/mba12/power-profile
+/etc/sudoers.d/mba12-power
 /etc/tlp.d/10-mba12.conf
 /etc/mbpfan.conf
 /etc/sysctl.d/99-mba12.conf
@@ -121,6 +128,7 @@ Per-user files written by steps 35 and 70 (remove or edit manually):
 ~/.config/fcitx5/profile
 ~/.config/autostart/mba12-night-light.desktop
 ~/.config/autostart/mba12-kbd-idle.desktop
+~/.config/autostart/mba12-charge-care.desktop
 ~/.mozilla/firefox/<profile>/user.js      # three user_pref lines
 ```
 
@@ -128,7 +136,8 @@ The step-70 `xfconf` keys are per-user; reset them in Xfce's settings dialogs
 or with `xfconf-query -r` (`docs/desktop.md`).
 
 After removing them: `sudo update-grub`, `sudo update-initramfs -u -k all`,
-`sudo udevadm control --reload-rules`, `sudo sysctl --system`.
+`sudo systemctl daemon-reload`, `sudo udevadm control --reload-rules`,
+`sudo sysctl --system`.
 
 ## Kernel upgrades
 

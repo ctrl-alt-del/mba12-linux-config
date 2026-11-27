@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 50-power.sh - sleep state, TLP, fan control and (conditionally) hibernate.
+# 50-power.sh - sleep state, lid-wake guard, CPU profiles, TLP, fan control
+# and (conditionally) hibernate.
 #
 # Hibernate is only configured when swap is at least as large as RAM. On this
 # install swap is ~1.9 GiB against ~7.8 GiB of RAM, so the kernel cannot write
@@ -23,6 +24,17 @@ else
   warn "cannot read /sys/power/mem_sleep"
 fi
 
+# --- lid wake guard ---------------------------------------------------------
+# Closing the lid while the machine is already in S3 wakes it through LID0
+# and leaves the panel dark (docs/power.md). The sleep hook re-suspends when
+# the lid is still closed a few seconds after such a wake; logind carries the
+# same policy as a fallback for when xfce4-power-manager is not running.
+install_repo_file config/systemd/system-sleep/mba12-lid-guard \
+  /usr/lib/systemd/system-sleep/mba12-lid-guard 0755
+install_repo_file config/logind.conf.d/10-mba12-lid.conf \
+  /etc/systemd/logind.conf.d/10-mba12-lid.conf 0644
+info "logind reads the lid fallback at start, so it applies at the next boot"
+
 # --- TLP -------------------------------------------------------------------
 if pkg_installed tlp; then
   if systemctl is-enabled --quiet power-profiles-daemon 2>/dev/null; then
@@ -30,12 +42,54 @@ if pkg_installed tlp; then
     as_root systemctl disable --now power-profiles-daemon
   fi
   install_repo_file config/tlp.d/10-mba12.conf /etc/tlp.d/10-mba12.conf 0644
-  as_root systemctl enable --now tlp
+  as_root systemctl enable tlp
+  # Restart rather than "enable --now": TLP only reads its config at start,
+  # and older revisions of this file set the CPU governor (see below).
+  as_root systemctl restart tlp
   if ((!DRY_RUN)); then
     systemctl is-active --quiet tlp && ok "tlp active" || warn "tlp did not start"
   fi
 else
   warn "tlp is not installed; run ./install.sh --apply --only packages first"
+fi
+
+# --- CPU power profiles -----------------------------------------------------
+# TLP no longer sets the governor (config/tlp.d/10-mba12.conf); mba-power owns
+# it so the desktop choice survives charger plug/unplug. The helper is the
+# only command the NOPASSWD rule covers, and mba12-power.service re-applies
+# the saved profile at boot and on every AC change.
+install_repo_file libexec/mba12-power /usr/local/libexec/mba12-power 0755
+install_repo_file config/systemd/system/mba12-power.service \
+  /etc/systemd/system/mba12-power.service 0644
+install_repo_file config/udev/rules.d/99-mba12-power.rules \
+  /etc/udev/rules.d/99-mba12-power.rules 0644
+
+if [[ -e /etc/mba12/power-profile ]]; then
+  ok "power profile kept: $(tr -d '[:space:]' </etc/mba12/power-profile 2>/dev/null || printf 'auto')"
+else
+  install_content /etc/mba12/power-profile 0644 <<EOF
+auto
+EOF
+fi
+
+if [[ -d /etc/sudoers.d ]]; then
+  install_content /etc/sudoers.d/mba12-power 0440 <<EOF
+# Managed by mba12-linux-config: let $MBA_TARGET_USER switch the CPU profile
+# without a password. The helper only accepts auto, performance and saver.
+$MBA_TARGET_USER ALL=(root) NOPASSWD: /usr/local/libexec/mba12-power
+EOF
+  if ((!DRY_RUN)) && have visudo; then
+    as_root visudo -cf /etc/sudoers.d/mba12-power >/dev/null ||
+      warn "visudo rejected /etc/sudoers.d/mba12-power; profile switching will ask for a password"
+  fi
+fi
+
+as_root systemctl daemon-reload
+as_root systemctl enable mba12-power.service
+if ((!DRY_RUN)); then
+  as_root systemctl restart mba12-power.service || warn "mba12-power.service did not start"
+  as_root udevadm control --reload-rules || warn "could not reload udev rules"
+  as_root udevadm trigger --subsystem-match=power_supply || true
 fi
 
 # --- fan control -----------------------------------------------------------
