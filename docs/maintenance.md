@@ -385,7 +385,8 @@ the GRUB menu or restore a Timeshift snapshot.
   user; do not reset a populated keyring to silence a cosmetic line.
 - Load temperatures on this 17 W Ivy Bridge are high by modern standards; the
   fan ramps and TLP/mbpfan are working. If noise matters more than peak
-  performance, lower the AC governor from `performance` to `schedutil`.
+  performance, use `mba-power saver` (`mba-power performance` goes the other
+  way); the governor belongs to the profile helper, not to TLP.
 - The F1/F2 and F5/F6 key **presses** were not physically exercised; the
   sysfs write, helper and xfconf bindings were verified. Test the keys after
   the next login and bind `mba-bright` manually if the panel keys do not

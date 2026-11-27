@@ -18,10 +18,11 @@ CORE_PKGS=(
   python3-gi gir1.2-gtk-3.0 python3-cairo pulseaudio-utils xinput
 )
 
-# Power, thermals and backlight control.
+# Power, thermals and backlight control. tlp-rdw (the TLP radio wizard) is
+# never configured and powertop is a manual diagnostic that no step uses; the
+# CPU side is owned by mba-power, so both stay out of the install set.
 POWER_PKGS=(
-  tlp tlp-rdw
-  powertop
+  tlp
   mbpfan
   zram-tools
   earlyoom

@@ -47,7 +47,7 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | Step | Effect | Reboot? |
 | --- | --- | --- |
 | `00-preflight` | Confirms model/distro/root; prints current state | – |
-| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `powertop`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`… | – |
+| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`… | – |
 | `20-wifi` | Pins BCM43224 to `wl`, blacklists `brcmsmac`/`bcma`/`ssb`, disables NM Wi-Fi powersave | – |
 | `30-input` | Writes `options hid_apple fnmode=2` and applies it to the running kernel | sometimes |
 | `35-ime` | fcitx5 + Pinyin (`fcitx5-chinese-addons`), GTK2/3/4 and Qt5/6 frontends, `im-config` selection and a seeded Pinyin profile | logout |
