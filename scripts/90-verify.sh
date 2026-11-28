@@ -113,6 +113,14 @@ check "helper mba-power on PATH" 'command -v mba-power >/dev/null'
 check "helper mba-battery on PATH" 'command -v mba-battery >/dev/null'
 check "night-light autostart installed" '[[ -f "$HOME/.config/autostart/mba12-night-light.desktop" ]]'
 check "keyboard-backlight idle autostart installed" '[[ -f "$HOME/.config/autostart/mba12-kbd-idle.desktop" ]]'
+whisker_plugin="$(as_user xfconf-query -c xfce4-panel -l -v 2>/dev/null |
+  awk '$2 == "whiskermenu" { sub("^/plugins/", "", $1); print $1; exit }' || true)"
+apple_icon="$HOME/.local/share/icons/hicolor/scalable/apps/mba12-apple.svg"
+if [[ -n "$whisker_plugin" ]]; then
+  check "Whisker button uses the Apple icon" '[[ -f "$apple_icon" && "$(as_user xfconf-query -c xfce4-panel -p "/plugins/$whisker_plugin/button-icon" 2>/dev/null)" == "$apple_icon" ]]'
+else
+  vwarn "Whisker menu plugin not found; panel button icon not checked"
+fi
 check "rofi installed" 'command -v rofi >/dev/null'
 check "helper mba-rofi on PATH" 'command -v mba-rofi >/dev/null'
 check "helper mba-rofi-keys on PATH" 'command -v mba-rofi-keys >/dev/null'

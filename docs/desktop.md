@@ -216,6 +216,35 @@ revert, remove the `XF86LaunchA`/`XF86LaunchB`/`Super+Space`/`Super+R` custom
 entries, remove the `/commands/custom/Super_L` override, and delete the
 `~/.config/rofi` symlinks; then restart xfsettingsd.
 
+## Whisker menu icon
+
+Step 70 gives the Whisker menu button an Apple-style silhouette instead of the
+Mint distributor logo:
+
+| Path | Purpose |
+| --- | --- |
+| `dotfiles/.local/share/icons/hicolor/scalable/apps/mba12-apple.svg` | white 24 px Apple mark |
+| `scripts/70-desktop.sh` | sets `/plugins/<whisker>/button-icon` to that absolute path and restarts the panel once |
+
+The icon is referenced by absolute path, so it does not depend on a user
+`hicolor` cache. The glyph is white for the dark panel; if you switch to a light
+panel theme, change its `fill` or use a dark variant.
+
+This changes only the Whisker menu button. The LightDM login greeter, GRUB/boot
+splash, Mint Welcome/Update Manager/About dialogs and the Mint-Y
+`distributor-logo` are system or theme assets. Changing those needs root,
+touches more than this repo's per-user desktop settings, and is not done here.
+
+To revert, remove the property and restart the panel:
+
+```bash
+xfconf-query -c xfce4-panel -p /plugins/plugin-1/button-icon -r
+xfce4-panel -r
+```
+
+If the Whisker plugin is not `plugin-1`, find it with
+`xfconf-query -c xfce4-panel -l -v | awk '$2 == "whiskermenu"'`.
+
 ## Volume keys and HUD
 
 The XFCE panel's pulseaudio plugin grabs `XF86Audio*` through keybinder, not

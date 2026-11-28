@@ -147,6 +147,32 @@ else
   warn "leaving the panel plugin's volume keys enabled"
 fi
 
+# --- Apple mark on the Whisker menu -----------------------------------------
+# Whisker's button-icon accepts an absolute path. Using the path avoids
+# depending on a user hicolor icon cache (which may not exist on a fresh
+# account) and keeps the icon independent of the Mint-Y distributor logo.
+apple_icon="$HOME/.local/share/icons/hicolor/scalable/apps/mba12-apple.svg"
+whisker_plugin="$(as_user xfconf-query -c xfce4-panel -l -v 2>/dev/null |
+  awk '$2 == "whiskermenu" { sub("^/plugins/", "", $1); print $1; exit }' || true)"
+if [[ -f "$apple_icon" && -n "$whisker_plugin" ]]; then
+  current_icon="$(as_user xfconf-query -c xfce4-panel \
+    -p "/plugins/$whisker_plugin/button-icon" 2>/dev/null || true)"
+  if [[ "$current_icon" != "$apple_icon" ]]; then
+    xfconf_set xfce4-panel "/plugins/$whisker_plugin/button-icon" string "$apple_icon"
+    if ((!DRY_RUN)) && have xfce4-panel; then
+      # The panel does not reload button-icon live; restart it after the write.
+      as_user xfce4-panel -r >/dev/null 2>&1 || true
+      sleep 1
+    fi
+  else
+    ok "Whisker button already uses the Apple icon"
+  fi
+elif [[ -z "$whisker_plugin" ]]; then
+  warn "Whisker menu plugin not found; leaving the panel button icon unchanged"
+else
+  warn "$apple_icon missing; run --only dotfiles before desktop"
+fi
+
 # --- font scaling ----------------------------------------------------------
 # Keep the stock 96 DPI: 110 looked a little too large on this panel.
 # Raise it in Settings -> Appearance -> Fonts if larger text is wanted.

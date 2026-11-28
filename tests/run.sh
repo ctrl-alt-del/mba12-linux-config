@@ -242,6 +242,7 @@ done
 [[ -L "$home2/.config/rofi/config.rasi" ]] || bad "missing symlink: .config/rofi/config.rasi"
 [[ -L "$home2/.config/rofi/macos.rasi" ]] || bad "missing symlink: .config/rofi/macos.rasi"
 [[ -L "$home2/.local/share/applications/lightdm-settings.desktop" ]] || bad "missing symlink: .local/share/applications/lightdm-settings.desktop"
+[[ -f "$home2/.local/share/icons/hicolor/scalable/apps/mba12-apple.svg" ]] || bad "missing icon: .local/share/icons/hicolor/scalable/apps/mba12-apple.svg"
 grep -q -- "--disable-internal-agent" "$home2/.local/share/applications/lightdm-settings.desktop" || bad "Login Window override does not use the GUI polkit agent"
 
 # The pre-existing file must be preserved in a timestamped backup.
