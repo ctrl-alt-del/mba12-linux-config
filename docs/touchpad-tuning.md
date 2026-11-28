@@ -105,6 +105,17 @@ MOZ_USE_XINPUT2=1 firefox
 Restart Firefox after the step; the override takes effect on the next
 launch.
 
+### Session restore
+
+The desktop entry does not cover Firefox started by Xfce session restore.
+After a crash or an unexpected shutdown, `xfce4-session` re-runs its saved
+command (`/usr/bin/firefox ...`) directly, so the process never sees the
+`Exec=env` line. Step `60-dotfiles` links `dotfiles/.xsessionrc` to
+`~/.xsessionrc`, which exports `MOZ_USE_XINPUT2=1` for the whole X session.
+`/etc/X11/Xsession` sources that file before starting `xfce4-session`, so
+the restored browser inherits the variable. Log out and back in once after
+installing it; an already-running session is unaffected.
+
 Applications that still use legacy wheel events will still scroll in
 discrete clicks. That is X11 wheel quantization, not the acceleration
 curve; XI2-aware clients avoid it.

@@ -381,11 +381,21 @@ that still starts plain `firefox`. After running it, restart the panel (or
 re-login) and **fully quit and reopen Firefox**; opening only a new window
 reuses the old process, whose environment cannot change.
 
+Session restore is a separate path: Xfce launches Firefox from its saved
+session command (`/usr/bin/firefox ...`), bypassing the desktop entry. The
+repo's `dotfiles/.xsessionrc`, linked to `~/.xsessionrc` by step 60, exports
+`MOZ_USE_XINPUT2=1` for the whole X session. `/etc/X11/Xsession` sources it
+before `xfce4-session` starts, so a browser restored after a crash or an
+unexpected shutdown keeps pixel scrolling. Log out and back in once after
+installing; the line does not affect an already-running session.
+
 Check or launch manually:
 
 ```bash
+grep MOZ_USE_XINPUT2 ~/.xsessionrc
 grep MOZ_USE_XINPUT2 ~/.local/share/applications/firefox.desktop
 grep MOZ_USE_XINPUT2 ~/.config/xfce4/panel/launcher-*/*.desktop
+tr '\0' '\n' < /proc/$(pgrep -n xfce4-session)/environ | grep MOZ_USE_XINPUT2
 MOZ_USE_XINPUT2=1 firefox
 ```
 

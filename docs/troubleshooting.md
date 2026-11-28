@@ -200,6 +200,18 @@ a quick test:
 MOZ_USE_XINPUT2=1 firefox
 ```
 
+After a crash or an unexpected shutdown, Xfce session restore starts
+Firefox from its saved `RestartCommand` (`/usr/bin/firefox ...`), which
+bypasses the desktop entry. Step 60 links `dotfiles/.xsessionrc` to
+`~/.xsessionrc`; it exports `MOZ_USE_XINPUT2=1` for the whole X session.
+Log out and back in after installing it, then check both the file and the
+running session:
+
+```bash
+grep MOZ_USE_XINPUT2 ~/.xsessionrc
+tr '\0' '\n' < /proc/$(pgrep -n xfce4-session)/environ | grep MOZ_USE_XINPUT2
+```
+
 Also check `general.smoothScroll` in `about:config`; it should be `true`.
 
 ## Webcam
