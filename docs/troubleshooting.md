@@ -319,6 +319,23 @@ xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super>space'
   `xinput test-xi2 --root` should report raw keycodes 128/212 when the physical
   keys are pressed. `mba-rofi` starts the watcher itself; it needs `xinput`
   and `python3` (both installed by the desktop packages).
+- **“Login Window” does nothing and no authentication dialog appears.**
+  `lightdm-settings.desktop` runs `pkexec lightdm-settings`. When launched
+  from rofi, rofi exits immediately and `pkexec` loses its parent; its
+  internal agent then prints `Refusing to render service to dead parents.`
+  and no dialog is shown. Step 60 installs a user override at
+  `~/.local/share/applications/lightdm-settings.desktop` with
+  `Exec=/bin/sh -c "pkexec --disable-internal-agent lightdm-settings; :"`.
+  The shell stays alive as `pkexec`'s parent, and the flag uses the running
+  `polkit-gnome` agent. Verify:
+
+  ```bash
+  grep '^Exec=' ~/.local/share/applications/lightdm-settings.desktop
+  pgrep -af polkit-gnome-authentication-agent
+  ```
+
+  Any other desktop entry that calls `pkexec` from an application which exits
+  immediately needs the same wrapper.
 - If Super alone still opens the Whisker menu, check that
   `/commands/custom/Super_L` is `/bin/true` and restart xfsettingsd once:
   `xfsettingsd --replace --daemon`. Do not set it to an empty string;
