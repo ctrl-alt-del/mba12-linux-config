@@ -34,6 +34,10 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-battery uint 1
 xfconf_set xfce4-power-manager /xfce4-power-manager/lock-screen-suspend-hibernate bool true
 # Hibernate is unavailable (swap < RAM); shut down cleanly at critical level.
 xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 3
+# A short power-button press should sleep/wake, not shut the machine down.
+# Xfce's default (3) is shutdown; it takes the handle-power-key inhibitor so
+# logind never gets the chance to act while the desktop is running.
+xfconf_set xfce4-power-manager /xfce4-power-manager/power-button-action uint 1
 
 # --- Mac-style shortcuts ---------------------------------------------------
 keybind() { xfconf_set xfce4-keyboard-shortcuts "$1" string "$2"; }

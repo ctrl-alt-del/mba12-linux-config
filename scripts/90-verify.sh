@@ -85,6 +85,8 @@ check "lid stays awake on AC" '[[ "$(as_user xfconf-query -c xfce4-power-manager
 check "lid suspends on battery" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-battery 2>/dev/null)" == "1" ]]'
 check "lid-wake guard sleep hook installed" '[[ -x /usr/lib/systemd/system-sleep/mba12-lid-guard ]]'
 check "logind lid fallback installed" '[[ -f /etc/systemd/logind.conf.d/10-mba12-lid.conf ]]'
+check "short power press suspends instead of shutting down" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/power-button-action 2>/dev/null)" == "1" ]]'
+check "logind power-key fallback is present in the repo config" 'grep -q "^HandlePowerKey=suspend" "$MBA_REPO_ROOT/config/logind.conf.d/10-mba12-lid.conf"'
 check "power-profile helper installed" '[[ -x /usr/local/libexec/mba12-power ]]'
 check "power-profile service enabled" 'systemctl is-enabled --quiet mba12-power.service'
 check "power profile state file is set" '[[ -s /etc/mba12/power-profile ]]'

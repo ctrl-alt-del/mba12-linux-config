@@ -14,6 +14,40 @@ touches this if the default is not `deep` (then it adds
 
 Suspend with `systemctl suspend`, the lid, or the XFCE power menu.
 
+## Power button
+
+Xfce's default `power-button-action` is `3` (shut down). While the desktop is
+running, `xfce4-power-manager` takes the `handle-power-key` inhibitor, so
+logind never sees the key. The result on this machine was: after the display
+blanked, a short power press **shut the machine down**, which then looked like
+a restart after pressing the button again.
+
+Step 70 sets the action to `1` (suspend). A short press now suspends; a second
+short press resumes. The logind fallback is also `HandlePowerKey=suspend`
+(`config/logind.conf.d/10-mba12-lid.conf`), with
+`HandlePowerKeyLongPress=ignore`.
+
+What macOS actually does is different from “long press restarts”:
+
+- Short press while asleep **wakes**; while awake it **sleeps** (on Touch ID
+  Macs it locks/sleeps).
+- Holding the power button forces a **hard shutdown** after several seconds.
+  It is not a graceful restart.
+- A graceful restart is Apple menu → Restart, or `Control+Command+Power`; the
+  power button alone is not a restart gesture.
+
+One limitation is the two-stage XFCE idle policy: the panel can blank via
+DPMS before the machine actually suspends (10 minutes DPMS vs 20 minutes
+suspend on battery; on AC only DPMS runs). If the system is still awake when
+the screen is dark, a power press now suspends it; the next press wakes it.
+Keyboard or mouse input lights the panel immediately. Mapping the power button
+to “wake the display only” is not exposed by xfce4-power-manager's ACPI
+handler without replacing it, which is not worth the fragility here.
+
+On this hardware a very long press may still cut power in the embedded
+controller, below anything Linux can intercept. That is a hardware safety
+behaviour, not a configured restart.
+
 ## Lid behaviour
 
 The lid policy is deliberately asymmetric (step 70):
