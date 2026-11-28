@@ -168,7 +168,7 @@ symlinks the configuration:
 
 | Path | Purpose |
 | --- | --- |
-| `dotfiles/.config/rofi/config.rasi` | drun/window/run modes, Papirus icons, fuzzy sorting |
+| `dotfiles/.config/rofi/config.rasi` | window/run modes plus the drun app launcher, Papirus icons, fuzzy sorting |
 | `dotfiles/.config/rofi/macos.rasi` | top-right Spotlight-style theme |
 | `bin/mba-rofi` | mode wrapper used by the shortcuts |
 | `bin/mba-rofi-keys` | raw-XInput2 watcher for same-key close / cross-key switch |
@@ -177,6 +177,12 @@ symlinks the configuration:
 `XF86LaunchB` (the app-launcher key) runs `mba-rofi apps`, `Super+Space`
 runs `mba-rofi apps`, and `Super+R` runs `mba-rofi run`. Every mode uses the
 same top-right Spotlight-style panel (`macos.rasi`).
+
+The application launcher uses rofi's built-in `drun` mode. Matching is
+restricted to `name`, `generic`, and `exec` (`drun-match-fields`), not rofi's
+default keywords/categories: Xfce's Appearance entry carries a very large
+`Keywords=` list, so the default made it appear for almost any query.
+
 The plain `F3`/`F4` keysyms emitted by `Fn+F3`/`Fn+F4` are intentionally
 left unbound, so the hardware labels drive rofi and the function-key
 combinations stay free. The wrapper passes the

@@ -1,9 +1,10 @@
 /* rofi launcher used by mba12-linux-config.
  *
  * The show-windows key opens window mode, the app-launcher key and
- * Super+Space open drun, and Super+R opens the command runner. Every mode
- * uses the top-right macos.rasi panel; bin/mba-rofi passes it explicitly so
- * this config also works on a fresh account.
+ * Super+Space open the application launcher, and Super+R opens the
+ * command runner. The app launcher uses rofi's built-in drun mode.
+ * Every mode uses the top-right macos.rasi panel; bin/mba-rofi passes it
+ * explicitly so this config also works on a fresh account.
  */
 
 configuration {
@@ -18,6 +19,12 @@ configuration {
 
     drun-display-format: "{name}";
     window-format: "{t}";
+
+    /* Xfce's Appearance entry has a huge Keywords= list (themes, styles,
+     * icons, fonts, keyboard shortcuts, sounds, ...).  With rofi's default
+     * drun fields it matches almost any query and fzf then ranks it high.
+     * Match only the fields a launcher user actually types. */
+    drun-match-fields: "name,generic,exec";
 
     show-match: false;
     sorting-method: "fzf";

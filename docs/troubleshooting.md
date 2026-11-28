@@ -308,6 +308,9 @@ xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super>space'
 
 - If `mba-rofi apps` prints “rofi is not installed”, install the `rofi`
   package (step 10) or point `MBA_ROFI_BIN` at the binary.
+- If launching an application does nothing, check the application entry with
+  `gio launch /path/to/app.desktop` from a terminal. `mba-rofi apps` uses
+  rofi's built-in `drun` mode, which reports launch failures only on stderr.
 - If the window opens but looks like the stock theme, the config
   symlinks are missing; re-run step 60 or link them by hand.
 - If pressing the show-windows/app-launcher key again does not close rofi, or
