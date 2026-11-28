@@ -1,0 +1,7 @@
+# ~/.xsessionrc - managed by mba12-linux-config.
+#
+# Sourced by /etc/X11/Xsession before the desktop session starts. Exporting
+# here reaches xfce4-session and everything it launches, including Firefox
+# restored from a saved Xfce session. The Firefox .desktop override only
+# covers menu, dock and panel launches.
+export MOZ_USE_XINPUT2=1
