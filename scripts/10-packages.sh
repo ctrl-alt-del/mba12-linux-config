@@ -9,13 +9,17 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
 
 step "10 | Packages"
 
-# Daily drivers and diagnostics.
+# Daily drivers, diagnostics and the in-session screen locker.
+# xfce4-screensaver locks inside the session instead of switching to the
+# LightDM greeter, which has left this Air with a black screen after
+# unlocking from suspend (see docs/desktop.md, "Screen locking").
 CORE_PKGS=(
   git curl ca-certificates htop tmux vim
   jq ripgrep fzf tree unzip
   pciutils usbutils lm-sensors smartmontools iw
   wmctrl xprintidle gammastep rofi
   python3-gi gir1.2-gtk-3.0 python3-cairo pulseaudio-utils xinput
+  xfce4-screensaver
 )
 
 # Power, thermals and backlight control. tlp-rdw (the TLP radio wizard) is

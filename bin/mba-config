@@ -27,7 +27,7 @@ status() {
   print_facts
 
   printf '\nRepo expectations:\n'
-  local drv bl fnmode exp link profile lid_ac lid_bat full design health
+  local drv bl fnmode exp link profile lid_ac lid_bat critical full design health
   drv="$(wifi_driver || true)"
   bl="$(backlight_devices)"
 
@@ -73,6 +73,11 @@ status() {
     ok_line "critical battery: clean shutdown (xfpm at 5%, UPower backstop)"
   else
     warn_line "critical battery: xfpm '${critical:-unset}', UPower needs CriticalPowerAction=PowerOff"
+  fi
+  if command -v xfce4-screensaver-command >/dev/null 2>&1; then
+    ok_line "lock screen: xfce4-screensaver (in-session)"
+  else
+    warn_line "lock screen: light-locker (greeter lock can go black after resume)"
   fi
   full="$(cat /sys/class/power_supply/BAT0/charge_full 2>/dev/null || true)"
   design="$(cat /sys/class/power_supply/BAT0/charge_full_design 2>/dev/null || true)"

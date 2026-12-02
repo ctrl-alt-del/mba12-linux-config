@@ -43,6 +43,53 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 4
 # logind never gets the chance to act while the desktop is running.
 xfconf_set xfce4-power-manager /xfce4-power-manager/power-button-action uint 1
 
+# --- screen locking --------------------------------------------------------
+# light-locker locks by asking LightDM to switch to a second X server (the
+# greeter on VT8). On this Air that hand-off has repeatedly come back with a
+# black panel while the session kept running: the session X resumes, but the
+# VT switch back leaves the screen dark. xfce4-screensaver locks inside the
+# session, so there is no second X server and no hand-off. xfce4-power-manager
+# detects it and locks through it before suspend; xflock4 (Super+L) uses
+# /general/LockCommand, which points at it below.
+if command -v xfce4-screensaver-command >/dev/null 2>&1; then
+  # Mint autostarts light-locker from /etc/xdg/autostart; hide that entry and
+  # switch off its own suspend/lid locks for the case where something starts
+  # it anyway. It leaves the session on the next logout, hence the hint.
+  install_user_file "$HOME/.config/autostart/light-locker.desktop" 0644 <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Screen Locker
+Comment=Disabled by mba12-linux-config; xfce4-screensaver locks in-session.
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+  if gsettings list-schemas 2>/dev/null | grep -qx apps.light-locker; then
+    user_apply gsettings set apps.light-locker lock-on-suspend false
+    user_apply gsettings set apps.light-locker lock-on-lid false
+  else
+    info "light-locker is not installed; nothing to override"
+  fi
+  xfconf_set xfce4-session /general/LockCommand string 'xfce4-screensaver-command -l'
+  # xfce4-power-manager owns DPMS here; keep the screensaver out of the idle
+  # path so the two do not fight over blanking. It still locks on suspend,
+  # on a manual lock and (through xfpm) on lid close.
+  xfconf_set xfce4-screensaver /saver/idle-activation/enabled bool false
+  if pgrep -u "$(user_uid)" -x light-locker >/dev/null 2>&1; then
+    warn "light-locker still runs in this session; log out and back in to switch to the in-session lock screen"
+  fi
+else
+  warn "xfce4-screensaver is not installed; keeping light-locker (its greeter lock can go black after resume)"
+fi
+
+# --- removable drives ------------------------------------------------------
+# Thunar's volume manager mounts every partition that appears and does not
+# honour the udisks auto-mount hint. After resume the SD card reader
+# re-enumerates and thunar-volman asked for the LUKS passphrase on top of the
+# lock screen; the locker holds the input grab, so neither the dialog nor the
+# password field behind it could be used. Mount removable drives by hand from
+# Thunar instead; optical media still automounts.
+xfconf_set thunar-volman /automount-drives/enabled bool false
+
 # --- Mac-style shortcuts ---------------------------------------------------
 keybind() { xfconf_set xfce4-keyboard-shortcuts "$1" string "$2"; }
 

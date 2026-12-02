@@ -18,6 +18,8 @@
 | Hibernate fails immediately | swap < RAM | [Hibernate](#hibernate) |
 | Battery runs to 0 and the machine cuts off | critical action was hybrid sleep (swap < RAM) | [Critical battery](power.md#critical-battery) |
 | Lid closed, machine hot, screen stays black after resume | lid-close wakes it from S3 (`LID0`) | [Suspend](#suspend) |
+| Unlock after resume leaves a black screen | greeter-based lock on a second X server | [Suspend](#suspend) |
+| After resume, an SD-card passphrase prompt appears and clicks do nothing | encrypted media auto-mounted over the lock screen | [Suspend](#suspend) |
 | Wake from suspend needs two presses | USB/PCI wake configuration | [Suspend](#suspend) |
 | Touchpad feel unchanged after install | Xorg defaults need a logout | [Desktop tuning](#desktop-tuning) |
 | Tearing still visible | TearFree is ignored on this Xorg stack; try a compositor | [Desktop tuning](#desktop-tuning) |
@@ -368,6 +370,23 @@ journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
   `/usr/lib/systemd/system-sleep/mba12-lid-guard`, which re-suspends when the
   lid is still closed a few seconds after such a wake; opening the lid wakes
   it normally. Check `journalctl -t mba12-lid-guard -b`.
+- **Unlocking after a resume leaves the screen black.** The lock screen was
+  `light-locker`, which asks LightDM to switch to the greeter X server on VT8
+  and back; on this Air the return switch has left the panel dark while the
+  session kept running. Step 70 now uses `xfce4-screensaver` (in session, no
+  VT switch), disables light-locker's autostart and points
+  `/general/LockCommand` at the in-session locker. `light-locker` only leaves
+  the session on logout, so log out and back in once after applying. See
+  [desktop.md](desktop.md#screen-locking).
+- **After resume, an encrypted SD card asks for its passphrase and nothing is
+  clickable.** The SD reader re-enumerates on resume and `thunar-volman`
+  auto-mounted the LUKS partition; its passphrase dialog appeared on top of
+  the lock screen, whose input grab made the dialog (and the password field
+  behind it) unusable. Step 70 disables
+  `/thunar-volman/automount-drives/enabled`; unlock the card by clicking it in
+  Thunar, when the session is unlocked. If a session is already stuck, switch
+  to a text console with Ctrl+Alt+F2 and back to the X session with
+  Ctrl+Alt+F7 instead of rebooting.
 - If the machine wakes immediately with the lid **open**, a USB device is
   armed for wakeup: `grep . /sys/bus/usb/devices/*/power/wakeup`.
 - If the guard is not enough, disable the lid as a wake source and wake with

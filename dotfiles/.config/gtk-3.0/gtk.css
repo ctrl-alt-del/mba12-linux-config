@@ -1,0 +1,81 @@
+/* macOS-inspired skin for xfce4-screensaver's unlock dialog.
+ * Managed by mba12-linux-config (dotfiles/.config/gtk-3.0/gtk.css).
+ * Selectors use the widget names from xfce4-screensaver-dialog.ui and are
+ * scoped to that dialog's overlay, so other GTK3 applications are untouched. */
+
+#screen #lock-image {
+  opacity: 0.82;
+}
+
+#screen #login_window {
+  background-color: rgba(28, 28, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 14px 48px rgba(0, 0, 0, 0.45);
+}
+
+#screen #login_window frame {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+#screen #login_window label {
+  color: #f5f5f7;
+  font-family: "Cantarell", "SF Pro Display", sans-serif;
+}
+
+#screen #login_window #user_image {
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 40px;
+}
+
+#screen #login_window #prompt_entry:focus {
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.55);
+}
+
+#screen #login_window #prompt_entry {
+  background-color: rgba(255, 255, 255, 0.95);
+  color: #1c1c1e;
+  border: none;
+  border-radius: 17px;
+  padding: 5px 40px 5px 16px;
+  min-height: 30px;
+  font-size: 14px;
+}
+
+#screen #login_window button {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  padding: 5px 14px;
+  font-size: 13px;
+}
+
+#screen #login_window button#login_button {
+  background-color: #0a84ff;
+  border-color: #0a84ff;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+#screen #login_window #greeter_infobar {
+  background-color: rgba(0, 0, 0, 0.30);
+  border-radius: 10px;
+}
+
+#screen #login_window #greeter_infobar label {
+  color: #ffd60a;
+}
+
+#screen #panel_window {
+  background-color: rgba(0, 0, 0, 0.35);
+  border-radius: 0 0 12px 12px;
+  padding: 2px 8px;
+}
+
+#screen #panel_window label {
+  color: #f5f5f7;
+  font-size: 13px;
+}

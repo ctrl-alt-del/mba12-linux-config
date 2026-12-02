@@ -85,6 +85,10 @@ check "critical battery shuts down (xfpm)" '[[ "$(as_user xfconf-query -c xfce4-
 check "critical battery powers off (UPower backstop)" 'grep -q "^CriticalPowerAction=PowerOff" /etc/UPower/UPower.conf'
 check "lid locks on AC" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-ac 2>/dev/null)" == "3" ]]'
 check "lid suspends on battery" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-battery 2>/dev/null)" == "1" ]]'
+check "in-session screen locker installed" 'command -v xfce4-screensaver-command >/dev/null'
+check "light-locker autostart overridden" '[[ -f "$HOME/.config/autostart/light-locker.desktop" ]]'
+check "lock command uses xfce4-screensaver" '[[ "$(as_user xfconf-query -c xfce4-session -p /general/LockCommand 2>/dev/null)" == *xfce4-screensaver-command* ]]'
+check "removable drives are not auto-mounted" '[[ "$(as_user xfconf-query -c thunar-volman -p /automount-drives/enabled 2>/dev/null)" == "false" ]]'
 check "lid-wake guard sleep hook installed" '[[ -x /usr/lib/systemd/system-sleep/mba12-lid-guard ]]'
 check "AC-unplug lid helper installed" '[[ -x /usr/local/libexec/mba12-lid-ac ]]'
 check "AC-unplug udev rule installed" '[[ -f /etc/udev/rules.d/99-mba12-lid-ac.rules ]]'
@@ -119,6 +123,7 @@ check "helper mba-power on PATH" 'command -v mba-power >/dev/null'
 check "helper mba-battery on PATH" 'command -v mba-battery >/dev/null'
 check "night-light autostart installed" '[[ -f "$HOME/.config/autostart/mba12-night-light.desktop" ]]'
 check "keyboard-backlight idle autostart installed" '[[ -f "$HOME/.config/autostart/mba12-kbd-idle.desktop" ]]'
+check "lock-screen skin installed" '[[ -f "$HOME/.config/gtk-3.0/gtk.css" ]]'
 whisker_plugin="$(as_user xfconf-query -c xfce4-panel -l -v 2>/dev/null |
   awk '$2 == "whiskermenu" { sub("^/plugins/", "", $1); print $1; exit }' || true)"
 apple_icon="$HOME/.local/share/icons/hicolor/scalable/apps/mba12-apple.svg"

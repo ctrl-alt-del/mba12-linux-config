@@ -222,6 +222,10 @@ trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi; if [[ -n "$
 mkdir -p "$tmp/home" "$tmp/bin"
 printf '#!/bin/sh\necho "sudo was called during a dry run" >&2\nexit 99\n' >"$tmp/bin/sudo"
 chmod +x "$tmp/bin/sudo"
+# Pretend the in-session locker is installed so step 70 takes its lock-screen
+# branch; this box does not have xfce4-screensaver yet.
+printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/xfce4-screensaver-command"
+chmod +x "$tmp/bin/xfce4-screensaver-command"
 
 if ! PATH="$tmp/bin:$PATH" HOME="$tmp/home" \
   bash "$ROOT/install.sh" --dry-run >"$tmp/plan.log" 2>&1; then
@@ -247,6 +251,9 @@ if ! grep -q 'mba12-power.service' "$tmp/plan.log"; then
 fi
 if ! grep -q 'mba12-lid-ac' "$tmp/plan.log"; then
   bad "dry run does not install the AC-unplug lid helper"
+fi
+if ! grep -q 'light-locker.desktop' "$tmp/plan.log"; then
+  bad "dry run does not override the light-locker autostart"
 fi
 
 if [[ -n "$(find "$tmp/home" -mindepth 1 -print -quit)" ]]; then
@@ -284,7 +291,7 @@ if ! HOME="$home2" DRY_RUN=0 bash "$ROOT/scripts/60-dotfiles.sh" >"$tmp/dotfiles
   bad "dotfiles step failed in a temporary HOME"
 fi
 
-for f in .bashrc .bash_aliases .inputrc .gitconfig .tmux.conf .vimrc .profile; do
+for f in .bashrc .bash_aliases .inputrc .gitconfig .tmux.conf .vimrc .profile .face; do
   [[ -L "$home2/$f" ]] || bad "missing symlink: $f"
 done
 [[ -x "$home2/.local/bin/kbd-backlight" ]] || bad "helper not installed: kbd-backlight"
@@ -300,6 +307,53 @@ done
 [[ -x "$home2/.local/bin/mba-battery" ]] || bad "helper not installed: mba-battery"
 [[ -L "$home2/.config/rofi/config.rasi" ]] || bad "missing symlink: .config/rofi/config.rasi"
 [[ -L "$home2/.config/rofi/macos.rasi" ]] || bad "missing symlink: .config/rofi/macos.rasi"
+[[ -L "$home2/.config/gtk-3.0/gtk.css" ]] || bad "missing symlink: .config/gtk-3.0/gtk.css"
+
+# The lock-screen skin is plain GTK CSS. Parse it when the GTK Python bindings
+# are present (the CI runner has no python3-gi, so it is skipped there).
+if python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then
+  if ! python3 - "$ROOT/dotfiles/.config/gtk-3.0/gtk.css" <<'PY'
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+
+errors = []
+provider = Gtk.CssProvider()
+provider.connect("parsing-error", lambda p, section, error: errors.append(error.message))
+provider.load_from_path(sys.argv[1])
+if errors:
+    sys.exit("; ".join(errors))
+PY
+  then
+    bad "lock-screen gtk.css does not parse"
+  fi
+fi
+
+# The fallback avatar must stay a circular, transparent-cornered SVG: the
+# dialog crops a circle out of it, so a square canvas would show corners.
+if python3 -c 'import gi; gi.require_version("GdkPixbuf", "2.0")' 2>/dev/null; then
+  if ! python3 - "$ROOT/dotfiles/.face" <<'PY'
+import sys
+
+import gi
+
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+
+pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(sys.argv[1], 80, 80, False)
+if pixbuf.get_width() != 80 or not pixbuf.get_has_alpha():
+    sys.exit("not an 80x80 RGBA avatar")
+alpha = pixbuf.get_pixels()[3]
+if alpha != 0:
+    sys.exit("corner pixel is not transparent, so the canvas is not circular")
+PY
+  then
+    bad "dotfiles/.face is not a circular avatar"
+  fi
+fi
 [[ -L "$home2/.local/share/applications/lightdm-settings.desktop" ]] || bad "missing symlink: .local/share/applications/lightdm-settings.desktop"
 [[ -f "$home2/.local/share/icons/hicolor/scalable/apps/mba12-apple.svg" ]] || bad "missing icon: .local/share/icons/hicolor/scalable/apps/mba12-apple.svg"
 grep -q -- "--disable-internal-agent" "$home2/.local/share/applications/lightdm-settings.desktop" || bad "Login Window override does not use the GUI polkit agent"

@@ -125,7 +125,7 @@ System files installed by this repo (remove to uninstall):
 /etc/X11/xorg.conf.d/20-mba12-tearfree.conf
 ```
 
-Per-user files written by steps 35 and 70 (remove or edit manually):
+Per-user files written by steps 35, 60 and 70 (remove or edit manually):
 
 ```
 ~/.xinputrc
@@ -133,6 +133,9 @@ Per-user files written by steps 35 and 70 (remove or edit manually):
 ~/.config/autostart/mba12-night-light.desktop
 ~/.config/autostart/mba12-kbd-idle.desktop
 ~/.config/autostart/mba12-charge-care.desktop
+~/.config/autostart/light-locker.desktop  # Hidden=true: in-session locker instead
+~/.config/gtk-3.0/gtk.css                 # macOS-style unlock dialog skin
+~/.face                                   # circular fallback avatar for the lock screen
 ~/.mozilla/firefox/<profile>/user.js      # three user_pref lines
 ```
 
