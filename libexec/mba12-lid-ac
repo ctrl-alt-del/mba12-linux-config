@@ -1,0 +1,38 @@
+#!/bin/sh
+# Managed by mba12-linux-config.
+#
+# Suspend when the charger is unplugged while the lid is already closed.
+# xfce4-power-manager only evaluates its lid action on lid events, so closing
+# the lid on AC (lock screen) and then removing the charger left the Air
+# running on battery with the panel off until the pack was empty.
+#
+# Started by config/udev/rules.d/99-mba12-lid-ac.rules on AC removal. Every
+# condition is checked again here: this is a no-op when the lid is open,
+# another mains supply is still online, or the system is still booting.
+
+set -u
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+LID="${MBA12_LID_STATE:-/proc/acpi/button/lid/LID0/state}"
+SUPPLY_DIR="${MBA12_POWER_SUPPLY:-/sys/class/power_supply}"
+UPTIME_FILE="${MBA12_UPTIME:-/proc/uptime}"
+SYSTEMCTL="${MBA12_SYSTEMCTL:-systemctl}"
+
+[ -r "$LID" ] || exit 0
+grep -q closed "$LID" 2>/dev/null || exit 0
+
+# A dock or a second charger may still power the machine.
+for p in "$SUPPLY_DIR"/*/online; do
+	[ -r "$p" ] || continue
+	[ "$(cat "$p" 2>/dev/null)" = 1 ] && exit 0
+done
+
+# udevadm trigger and coldplug replay power_supply events at boot; do not
+# suspend a machine that is still coming up.
+if [ -r "$UPTIME_FILE" ]; then
+	up=$(cut -d. -f1 "$UPTIME_FILE" 2>/dev/null || true)
+	[ "${up:-0}" -ge 60 ] || exit 0
+fi
+
+logger -t mba12-lid-ac 'charger removed with the lid closed; suspending' 2>/dev/null || true
+"$SYSTEMCTL" --no-block suspend

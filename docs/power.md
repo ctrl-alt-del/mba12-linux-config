@@ -56,15 +56,28 @@ The lid policy is deliberately asymmetric (step 70):
 $ xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-battery
 1          # suspend
 $ xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-ac
-0          # do nothing
+3          # lock screen
 ```
+
+The values are `XfpmLidTriggerAction` from xfce4-power-manager 4.18: `0`
+nothing, `1` suspend, `2` hibernate, `3` lock screen. Newer releases add a
+leading DPMS value, so do not apply their numbering to the 4.18.3 on this
+install.
 
 On battery, closing the lid suspends, like macOS. On AC the machine keeps
 running with the lid shut: the Air is used that way on the charger (long
-downloads, an external display), so the lid must not end the session. That is
-also XFCE's stock AC action, but step 70 writes both values explicitly so a
-manual change is reset on the next run. Change them in **Settings → Power
-Manager → System**.
+downloads, an external display), so the lid must not end the session. It
+locks the session instead, so opening the lid asks for the password. Step 70
+writes both values explicitly so a manual change is reset on the next run.
+Change them in **Settings → Power Manager → System**.
+
+Closing the lid on AC locks the session but keeps the machine awake, so the
+lid action alone does not cover removing the charger while the lid is already
+shut: xfce4-power-manager only looks at the action when the lid moves. A udev
+rule (`config/udev/rules.d/99-mba12-lid-ac.rules`) starts
+`mba12-lid-ac.service` on AC removal; the helper reads `LID0` and suspends
+when the lid is closed, the same end state as closing the lid on battery.
+Opening the lid wakes the machine as usual.
 
 `/etc/systemd/logind.conf.d/10-mba12-lid.conf` repeats the policy for logind
 (`HandleLidSwitch=suspend` on battery, `HandleLidSwitchExternalPower=ignore`
@@ -153,8 +166,9 @@ sysfs files.
 
 ## Battery care
 
-The pack is 47.5 Wh of 53.2 Wh design (≈89% health, 28 cycles). There is **no
-charge limit on this hardware**: mainline `applesmc` exposes `key_at_index_data`
+The pack is 47.5 Wh of 53.2 Wh design; `mba-battery status` reports the
+current health, cycle count and temperature. There is **no charge limit on
+this hardware**: mainline `applesmc` exposes `key_at_index_data`
 read-only, so the SMC `BCLM` key cannot be written, and `BAT0` has no
 `charge_control_end_threshold`. macOS holds the pack near 80% on AC; Linux
 cannot, so this repo does the next best thing:
@@ -167,6 +181,39 @@ cannot, so this repo does the next best thing:
 - The thermal policy (fan curve, turbo off on battery, restricted CPU in
   `saver`) keeps the pack cooler, which matters as much as the charge level
   on this chassis.
+
+## Critical battery
+
+Two layers make sure a flat pack ends in a clean shutdown instead of a dead
+machine:
+
+| Layer | Setting | Effect |
+| --- | --- | --- |
+| Xfce Power Manager | `critical-power-level=5`, `critical-power-action=4` | shuts down at 5 % |
+| UPower | `PercentageAction=5`, `CriticalPowerAction=PowerOff` | powers off at 5 % as a backstop |
+
+The xfpm action is the `XfpmShutdownRequest` enum: `0` nothing, `1` suspend,
+`2` hibernate, `3` ask, `4` shut down. The settings dialog lists the choices
+in a different order, so edit xfconf or re-run the installer rather than
+reading the labels. Action `3` (ask) is what the repo used to write and is
+deliberately abandoned: the dialog can be invisible while the screen is
+locked or nobody is at the machine.
+
+Why not hibernate or hybrid sleep? The swap LV is 1.9 GiB against 7.8 GiB of
+RAM, so the hibernation image cannot be written. UPower's stock
+`CriticalPowerAction` on Mint is `HybridSleep`; when the pack runs flat it
+attempts hybrid sleep, the image write fails and the machine cuts off instead
+of shutting down. `PowerOff` is the only action that works with this swap, and
+a clean shutdown needs seconds, not minutes.
+
+`/etc/UPower/UPower.conf` is managed by step 50. The three percentage values
+must be in descending order (`20 > 10 > 5`) or UPower ignores them and falls
+back to its defaults (20 / 5 / 2).
+
+```
+grep CriticalPowerAction /etc/UPower/UPower.conf   # PowerOff
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/critical-power-action  # 4
+```
 
 ## TLP
 
@@ -282,3 +329,31 @@ If you do not want either, disable the service and restore the previous
 `/etc/sysctl.d/99-mba12.conf`: swappiness 10, cache pressure 50, gentler
 dirty writeback, and `kernel.nmi_watchdog=0` (measurable idle power saving on
 this CPU generation).
+
+## Rejected alternatives
+
+The choices above are deliberate; each one has a plausible alternative that
+was tried or considered and rejected.
+
+- **`s2idle` instead of `deep`.** s2idle needs no firmware support and
+  survives kernels where S3 is broken, but on this Air it kept the machine
+  warm and drained several percent per hour. `deep` resumes in ~200 ms.
+- **Suspend on AC as well (macOS behaviour).** macOS sleeps on both power
+  sources. The Air is used on the charger with the lid shut — long downloads,
+  an external display — so the AC action locks the screen instead of ending
+  the session. Change `lid-action-on-ac` in step 70 if that is wrong for you.
+- **Disable `LID0` wake (the Arch MacBook fix).** It fixes the spurious wake,
+  but opening the lid no longer resumes the machine; the keyboard (or the
+  power button, with `XHC1` also disabled) has to. The sleep hook keeps
+  wake-on-lid-open instead; the LID0 fallback is above.
+- **Hibernate with a larger swap.** Possible (the LV commands are above), but
+  9 GiB of swap costs SSD space and this machine does not need hibernation.
+  Leaving a `RESUME=` that fails at allocation would be worse than no setup.
+- **TLP or power-profiles-daemon for the CPU policy.** TLP reapplies its
+  governor on every charger change and would erase the user's choice; PPD
+  needs `platform_profile` and EPP, neither of which this CPU exposes. The
+  `mba-power` helper is the smallest mechanism that survives both.
+- **A battery charge limiter.** It would need the SMC `BCLM` key, which
+  mainline `applesmc` does not expose for writing, and `BAT0` has no
+  `charge_control_end_threshold`. A patched driver is kernel work, not a
+  configuration file; the notification at 80% is the honest software lever.

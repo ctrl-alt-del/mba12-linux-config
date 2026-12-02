@@ -33,6 +33,15 @@ install_repo_file config/systemd/system-sleep/mba12-lid-guard \
   /usr/lib/systemd/system-sleep/mba12-lid-guard 0755
 install_repo_file config/logind.conf.d/10-mba12-lid.conf \
   /etc/systemd/logind.conf.d/10-mba12-lid.conf 0644
+# Closing the lid on AC locks the screen instead of suspending, and xfpm only
+# looks at the lid action when the lid moves. Removing the charger with the
+# lid already shut therefore needs its own trigger, or the Air keeps running
+# on battery with the panel off.
+install_repo_file libexec/mba12-lid-ac /usr/local/libexec/mba12-lid-ac 0755
+install_repo_file config/systemd/system/mba12-lid-ac.service \
+  /etc/systemd/system/mba12-lid-ac.service 0644
+install_repo_file config/udev/rules.d/99-mba12-lid-ac.rules \
+  /etc/udev/rules.d/99-mba12-lid-ac.rules 0644
 info "logind reads the lid fallback at start, so it applies at the next boot"
 
 # --- TLP -------------------------------------------------------------------
@@ -90,6 +99,17 @@ if ((!DRY_RUN)); then
   as_root systemctl restart mba12-power.service || warn "mba12-power.service did not start"
   as_root udevadm control --reload-rules || warn "could not reload udev rules"
   as_root udevadm trigger --subsystem-match=power_supply || true
+fi
+
+# --- critical battery -------------------------------------------------------
+# Xfce Power Manager shuts down at 5 % (step 70); UPower is the backstop that
+# also acts when the desktop is locked or the warning is missed. The stock
+# CriticalPowerAction is HybridSleep, which cannot work here: the swap LV is
+# smaller than RAM, so the hibernation image write fails and the machine dies
+# during it. PowerOff is a clean shutdown and needs no swap.
+install_repo_file config/UPower/UPower.conf /etc/UPower/UPower.conf 0644
+if ((!DRY_RUN)); then
+  as_root systemctl restart upower || warn "could not restart upower"
 fi
 
 # --- fan control -----------------------------------------------------------

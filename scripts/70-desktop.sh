@@ -18,10 +18,11 @@ if ! user_session_bus; then
 fi
 
 # --- idle / DPMS / lid -----------------------------------------------------
-# Deliberate lid policy: closing the lid suspends on battery and keeps the
-# machine running on AC (the stock XFCE AC action; the Air is used with the
-# lid shut on the charger). Both values are written explicitly so a manual
-# change is reset on the next run.
+# Deliberate lid policy: closing the lid suspends on battery and locks the
+# screen on AC. On the charger the Air is used with the lid shut for long
+# downloads or an external display, so AC must keep the session alive -- but
+# it should still be locked when the lid opens again. Both values are written
+# explicitly so a manual change is reset on the next run.
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-enabled bool true
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-battery-sleep uint 5
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-battery-off uint 10
@@ -29,11 +30,14 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-sleep uint 10
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-off uint 20
 xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-battery uint 20
 xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-ac uint 0
-xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-ac uint 0
+xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-ac uint 3
 xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-battery uint 1
 xfconf_set xfce4-power-manager /xfce4-power-manager/lock-screen-suspend-hibernate bool true
-# Hibernate is unavailable (swap < RAM); shut down cleanly at critical level.
-xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 3
+# Critical battery: shut down cleanly instead of showing a dialog nobody may
+# see. The values are the XfpmShutdownRequest enum: 0 nothing, 1 suspend,
+# 2 hibernate, 3 ask, 4 shutdown. 5 % mirrors UPower's backstop in step 50.
+xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-level uint 5
+xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 4
 # A short power-button press should sleep/wake, not shut the machine down.
 # Xfce's default (3) is shutdown; it takes the handle-power-key inhibitor so
 # logind never gets the chance to act while the desktop is running.

@@ -63,10 +63,16 @@ status() {
   fi
   lid_ac="$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-ac 2>/dev/null || true)"
   lid_bat="$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-action-on-battery 2>/dev/null || true)"
-  if [[ "$lid_ac" == "0" && "$lid_bat" == "1" ]]; then
-    ok_line "lid: suspend on battery, stay awake on AC"
+  if [[ "$lid_ac" == "3" && "$lid_bat" == "1" ]]; then
+    ok_line "lid: suspend on battery, lock on AC"
   else
-    warn_line "lid action (AC: ${lid_ac:-unset}, battery: ${lid_bat:-unset}; expected 0 / 1)"
+    warn_line "lid action (AC: ${lid_ac:-unset}, battery: ${lid_bat:-unset}; expected 3 / 1)"
+  fi
+  critical="$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/critical-power-action 2>/dev/null || true)"
+  if [[ "$critical" == "4" ]] && grep -qs '^CriticalPowerAction=PowerOff' /etc/UPower/UPower.conf; then
+    ok_line "critical battery: clean shutdown (xfpm at 5%, UPower backstop)"
+  else
+    warn_line "critical battery: xfpm '${critical:-unset}', UPower needs CriticalPowerAction=PowerOff"
   fi
   full="$(cat /sys/class/power_supply/BAT0/charge_full 2>/dev/null || true)"
   design="$(cat /sys/class/power_supply/BAT0/charge_full_design 2>/dev/null || true)"

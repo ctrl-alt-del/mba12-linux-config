@@ -1,0 +1,10 @@
+# Managed by mba12-linux-config.
+# Started by config/udev/rules.d/99-mba12-lid-ac.rules when the charger is
+# removed. Suspends if the lid is closed (xfce4-power-manager only reacts to
+# lid events, not to power-source changes).
+[Unit]
+Description=Suspend after AC unplug when the lid is closed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/mba12-lid-ac

@@ -36,8 +36,9 @@ fallback. See [boot.md](boot.md).
 
 ## Battery and thermals
 
-- Battery: 47.5 Wh full of 53.2 Wh design → **89% health**. Expect 3–5 h of
-  light use with TLP; the stock profile is much shorter.
+- Battery: 47.5 Wh full of 53.2 Wh design. `mba-battery status` reports the
+  current health, cycles and temperature; expect 3–5 h of light use with TLP,
+  and much less on the stock profile.
 - Fan: `applesmc` exposes one fan, 2000–6500 rpm (`fan1_input`). The default
   curve keeps it at 2000 rpm until the chassis is hot; `mbpfan` ramps earlier.
 - Sensors: `sensors` shows `TC0P`/`TC0C` CPU proximity/diode plus battery

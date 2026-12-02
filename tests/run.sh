@@ -114,9 +114,9 @@ printf '0\n' >"$pw/no_turbo"
 printf 'Battery\n' >"$pw/ps/BAT0/type"
 printf '85\n' >"$pw/ps/BAT0/capacity"
 printf 'Charging\n' >"$pw/ps/BAT0/status"
-printf '6252000\n' >"$pw/ps/BAT0/charge_full"
+printf '6000000\n' >"$pw/ps/BAT0/charge_full"
 printf '7000000\n' >"$pw/ps/BAT0/charge_full_design"
-printf '28\n' >"$pw/ps/BAT0/cycle_count"
+printf '0\n' >"$pw/ps/BAT0/cycle_count"
 printf '275\n' >"$pw/ps/BAT0/temp"
 printf '12000000\n' >"$pw/ps/BAT0/voltage_now"
 printf '920000\n' >"$pw/ps/BAT0/current_now"
@@ -143,7 +143,7 @@ grep -q '^profile:  performance' "$pw/helper-show" || bad "mba12-power show did 
 if ! MBA12_POWER_SUPPLY="$pw/ps" "$ROOT/bin/mba-battery" status >"$pw/battery-status" 2>&1; then
   bad "mba-battery status failed"
 fi
-grep -q '^health    89.3 %' "$pw/battery-status" || bad "mba-battery status: expected 89.3 % health"
+grep -q '^health    85.7 %' "$pw/battery-status" || bad "mba-battery status: expected 85.7 % health"
 grep -q '^advice    unplug' "$pw/battery-status" || bad "mba-battery status: expected unplug advice at 85 % on AC"
 if ! MBA12_POWER_SUPPLY="$pw/ps" "$ROOT/bin/mba-battery" care --once >"$pw/care.log" 2>&1; then
   bad "mba-battery care --once failed"
@@ -156,6 +156,62 @@ fi
 if [[ -s "$pw/care-quiet.log" ]]; then
   cat "$pw/care-quiet.log"
   bad "mba-battery care --once should stay quiet at 50 %"
+fi
+
+# ---------------------------------------------------------------------------
+section "AC unplug with the lid closed"
+mkdir -p "$pw/lidac/ps/ADP1"
+printf 'Mains\n' >"$pw/lidac/ps/ADP1/type"
+printf '0\n' >"$pw/lidac/ps/ADP1/online"
+printf 'state:      closed\n' >"$pw/lidac/state"
+printf '100.00 200.00\n' >"$pw/lidac/uptime"
+cat >"$pw/lidac/systemctl" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$pw/lidac/calls"
+EOF
+chmod +x "$pw/lidac/systemctl"
+
+lidac() {
+  env MBA12_LID_STATE="$pw/lidac/state" \
+    MBA12_POWER_SUPPLY="$pw/lidac/ps" \
+    MBA12_UPTIME="$pw/lidac/uptime" \
+    MBA12_SYSTEMCTL="$pw/lidac/systemctl" \
+    "$ROOT/libexec/mba12-lid-ac"
+}
+
+rm -f "$pw/lidac/calls"
+if ! lidac; then
+  bad "mba12-lid-ac failed"
+fi
+grep -q 'suspend' "$pw/lidac/calls" 2>/dev/null || bad "mba12-lid-ac did not suspend with the lid closed and AC offline"
+
+rm -f "$pw/lidac/calls"
+printf 'state:      open\n' >"$pw/lidac/state"
+if ! lidac; then
+  bad "mba12-lid-ac failed with the lid open"
+fi
+if [[ -e "$pw/lidac/calls" ]]; then
+  bad "mba12-lid-ac suspended with the lid open"
+fi
+
+printf 'state:      closed\n' >"$pw/lidac/state"
+printf '1\n' >"$pw/lidac/ps/ADP1/online"
+rm -f "$pw/lidac/calls"
+if ! lidac; then
+  bad "mba12-lid-ac failed with AC online"
+fi
+if [[ -e "$pw/lidac/calls" ]]; then
+  bad "mba12-lid-ac suspended while a mains supply was online"
+fi
+
+printf '0\n' >"$pw/lidac/ps/ADP1/online"
+printf '5.00 10.00\n' >"$pw/lidac/uptime"
+rm -f "$pw/lidac/calls"
+if ! lidac; then
+  bad "mba12-lid-ac failed during early boot"
+fi
+if [[ -e "$pw/lidac/calls" ]]; then
+  bad "mba12-lid-ac suspended during early boot"
 fi
 
 # ---------------------------------------------------------------------------
@@ -188,6 +244,9 @@ if ! grep -q 'mba12-lid-guard' "$tmp/plan.log"; then
 fi
 if ! grep -q 'mba12-power.service' "$tmp/plan.log"; then
   bad "dry run does not install the power-profile service"
+fi
+if ! grep -q 'mba12-lid-ac' "$tmp/plan.log"; then
+  bad "dry run does not install the AC-unplug lid helper"
 fi
 
 if [[ -n "$(find "$tmp/home" -mindepth 1 -print -quit)" ]]; then

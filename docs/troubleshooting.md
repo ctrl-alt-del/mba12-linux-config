@@ -16,6 +16,7 @@
 | Webcam missing | uvcvideo not bound | [Webcam](#webcam) |
 | Bluetooth device not pairing | adapter rfkill or service | [Bluetooth](#bluetooth) |
 | Hibernate fails immediately | swap < RAM | [Hibernate](#hibernate) |
+| Battery runs to 0 and the machine cuts off | critical action was hybrid sleep (swap < RAM) | [Critical battery](power.md#critical-battery) |
 | Lid closed, machine hot, screen stays black after resume | lid-close wakes it from S3 (`LID0`) | [Suspend](#suspend) |
 | Wake from suspend needs two presses | USB/PCI wake configuration | [Suspend](#suspend) |
 | Touchpad feel unchanged after install | Xorg defaults need a logout | [Desktop tuning](#desktop-tuning) |

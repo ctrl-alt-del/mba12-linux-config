@@ -12,7 +12,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Idle | DPMS standby/off on AC | 10 / 20 min |
 | Idle | Suspend after inactivity, battery | 20 min |
 | Idle | Suspend after inactivity, AC | never |
-| Lid | On battery / on AC | suspend / keep running |
+| Lid | On battery / on AC | suspend / lock screen (keep running) |
 | Critical battery | Action | shut down (hibernate is unavailable) |
 | Power profile | `mba-power` picker | `auto` at install, `Super+Shift+P` |
 | Battery care | 80 % charge notification | once per AC plug-in |
@@ -32,20 +32,27 @@ Step 70 sets:
 xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-on-battery-sleep -s 5
 xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/dpms-on-battery-off   -s 10
 xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/inactivity-on-battery  -s 20
-xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/critical-power-action  -s 3
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/critical-power-level   -s 5
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/critical-power-action  -s 4
 ```
 
-`3` is *shut down*. Hibernate is not usable on this install (swap 1.9 GiB <
-8 GiB RAM), so a critical battery shuts down cleanly instead of failing to
-hibernate. If you later grow swap (`docs/power.md`), change this to `2`.
+The action is the `XfpmShutdownRequest` enum: `0` nothing, `1` suspend,
+`2` hibernate, `3` ask, `4` shut down (the settings dialog lists the choices
+in a different order). `4` shuts down cleanly at 5 %; hibernate is not usable
+on this install (swap 1.9 GiB < 8 GiB RAM). If you later grow swap
+(`docs/power.md`), change the action to `2` and the level to taste. UPower
+carries the same policy as a backstop (`docs/power.md`); the old value `3`
+(ask) is deliberately abandoned because the dialog can be invisible while the
+screen is locked.
 
-Lid actions are asymmetric: suspend on battery (value `1`), keep running on
-AC (value `0`, XFCE's stock AC action). On the charger the Air is used with
-the lid shut, so closing it there must not end the session; on battery it
-sleeps like macOS. Both values are written explicitly so a manual change is
-reset on the next run. "Lock screen when going to sleep" stays enabled. The
-lid-close wake bug and the hook that fixes it are described in
-[power.md](power.md).
+Lid actions are asymmetric: suspend on battery (value `1`), lock the screen
+and keep running on AC (value `3`, "lock screen"). On the charger the Air is
+used with the lid shut, so closing it there must not end the session; the lock screen still asks for the password when the lid opens. Both values
+are written explicitly so a manual change is reset on the next run. "Lock
+screen when going to sleep" stays enabled. Removing the charger while the lid
+is already shut suspends through a udev helper, so the machine does not keep
+running on battery with the panel off. The lid-close wake bug and the
+hook that fixes it are described in [power.md](power.md).
 
 Change anything in **Settings → Power Manager**, or with `xfconf-query`; the
 step is idempotent and reports `unchanged:` for keys that already match.

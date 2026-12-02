@@ -23,7 +23,7 @@ from it, not from a spec sheet.
 | Storage | 2 TB SATA SSD, LUKS → LVM: `vgmint/root` ext4 + 1.9 GiB swap |
 | Boot | UEFI, separate `/boot` ext4 + ESP (migration in [docs/boot.md](docs/boot.md)) |
 | Kernel | 7.0.0-44-generic (at the time of writing) |
-| Battery | 47.5 Wh of 53.2 Wh design (≈89% health) |
+| Battery | 47.5 Wh of 53.2 Wh design (health from `mba-battery status`) |
 
 ## Quick start
 
@@ -53,9 +53,9 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | `35-ime` | fcitx5 + Pinyin (`fcitx5-chinese-addons`), GTK2/3/4 and Qt5/6 frontends, `im-config` selection and a seeded Pinyin profile | logout |
 | `40-display` | Adds `acpi_backlight=native` (this machine only exposes the 15-step ACPI backlight), udev permissions for the keyboard backlight, sleep/resume restore hook | yes |
 | `45-xorg` | Persists libinput touchpad tuning; installs a TearFree drop-in (no-op on this Xorg stack, see `docs/desktop.md`) | re-login |
-| `50-power` | TLP profile (Wi-Fi powersave off), lid-wake guard, `mba-power` CPU profiles, mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
+| `50-power` | TLP profile (Wi-Fi powersave off), UPower critical-battery backstop, lid-wake guard, AC-unplug lid guard, `mba-power` CPU profiles, mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
 | `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc` and `.config/rofi`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd`, `mba-rofi`, `mba-rofi-keys`, `mba-power`, `mba-battery` into `~/.local/bin` | – |
-| `70-desktop` | Idle/DPMS policy, lid suspends on battery and stays awake on AC, Mac-style shortcuts (show-windows/app-launcher keys open rofi; Super+Space opens rofi; Super+Shift+P picks the power profile), 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
+| `70-desktop` | Idle/DPMS policy, lid suspends on battery and locks on AC (stays awake), Mac-style shortcuts (show-windows/app-launcher keys open rofi; Super+Space opens rofi; Super+Shift+P picks the power profile), 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
 | `90-verify` | Post-install checks with actionable hints | – |
 
 User settings (step 70) are written through the running session's D-Bus, so
@@ -105,6 +105,8 @@ tests/run.sh            offline checks used by CI
 - Default `fnmode=2` makes F1–F12 primary; `FNMODE=1` restores Apple-style
   media keys first, `FNMODE=3` keeps the kernel's auto mode.
 - Hibernate needs a larger swap LV; the LVM commands are in `docs/power.md`.
+- UPower's stock hybrid-sleep action cannot work with this swap; the critical
+  battery action is a clean shutdown at 5 % (`docs/power.md`).
 - The battery has no charge limit under Linux: mainline `applesmc` cannot
   write the SMC `BCLM` key, so `mba-battery care` can only remind you to
   unplug at 80 % (`docs/power.md`).
@@ -137,6 +139,6 @@ tests/run.sh            offline checks used by CI
 - [docs/terminal.md](docs/terminal.md) — bash history search, prompt, fzf, tmux
 - [docs/opencode.md](docs/opencode.md) — OpenCode v2: package names, native install, PATH, completions
 - [docs/backlight.md](docs/backlight.md) — panel and keyboard backlight
-- [docs/power.md](docs/power.md) — TLP, CPU profiles, lid/suspend, battery care, fan curve, zram, earlyoom, hibernate
+- [docs/power.md](docs/power.md) — TLP, CPU profiles, lid/suspend, battery care, critical battery, fan curve, zram, earlyoom, hibernate
 - [docs/maintenance.md](docs/maintenance.md) — post-install updates, Timeshift shim, rollback
 - [docs/troubleshooting.md](docs/troubleshooting.md) — symptom → fix index

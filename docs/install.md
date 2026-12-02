@@ -104,6 +104,9 @@ System files installed by this repo (remove to uninstall):
 /etc/udev/rules.d/99-mba12-backlight.rules
 /usr/lib/systemd/system-sleep/mba12-backlight
 /usr/lib/systemd/system-sleep/mba12-lid-guard
+/usr/local/libexec/mba12-lid-ac
+/etc/systemd/system/mba12-lid-ac.service
+/etc/udev/rules.d/99-mba12-lid-ac.rules
 /etc/systemd/logind.conf.d/10-mba12-lid.conf
 /usr/local/libexec/mba12-power
 /etc/systemd/system/mba12-power.service
@@ -111,6 +114,7 @@ System files installed by this repo (remove to uninstall):
 /etc/mba12/power-profile
 /etc/sudoers.d/mba12-power
 /etc/tlp.d/10-mba12.conf
+/etc/UPower/UPower.conf
 /etc/mbpfan.conf
 /etc/sysctl.d/99-mba12.conf
 /etc/default/zramswap

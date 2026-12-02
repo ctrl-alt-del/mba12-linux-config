@@ -1,0 +1,5 @@
+# Managed by mba12-linux-config.
+# xfce4-power-manager only evaluates the lid action when the lid moves. If the
+# lid is closed on AC (lock screen) and the charger is then removed, the
+# machine must suspend as it would after a lid close while on battery.
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains", ATTR{online}=="0", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mba12-lid-ac.service"
