@@ -11,19 +11,42 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
 
 step "30 | Keyboard and trackpad"
 
-FNMODE="${FNMODE:-2}"
+FNMODE="${FNMODE:-1}"
 case "$FNMODE" in
   0|1|2|3) ;;
   *) die "FNMODE must be 0, 1, 2 or 3 (got: $FNMODE)" ;;
 esac
 
 # 0 = disabled, 1 = media keys first (Fn for F1-F12), 2 = F-keys first,
-# 3 = kernel "auto" (what this install currently uses).
-install_content /etc/modprobe.d/mba12-hid-apple.conf <<EOF
-# Managed by mba12-linux-config.
+# 3 = kernel "auto". Default to 1: the top row is then brightness/keyboard
+# backlight/volume without Fn, matching the macOS-style key bindings.
+#
+# hid_apple is normally loaded from the initramfs (the LUKS passphrase needs
+# the Apple keyboard), so the module option has to be inside the initramfs as
+# well. Without it the kernel loads the module with fnmode=3 and the top row
+# silently reverts to F-keys on every boot, even though the file is right.
+conf=/etc/modprobe.d/mba12-hid-apple.conf
+desired="# Managed by mba12-linux-config.
 # fnmode: 0 disabled, 1 media keys first, 2 F-keys first, 3 auto.
-options hid_apple fnmode=$FNMODE
-EOF
+options hid_apple fnmode=$FNMODE"
+
+need_initramfs=0
+if [[ "$(cat "$conf" 2>/dev/null || true)" != "$desired" ]]; then
+  printf '%s\n' "$desired" | install_content "$conf" 0644
+  need_initramfs=1
+fi
+initrd="/boot/initrd.img-$(uname -r)"
+if ((!need_initramfs)) && have lsinitramfs && [[ -r "$initrd" ]] &&
+  ! lsinitramfs "$initrd" 2>/dev/null | grep -q 'mba12-hid-apple'; then
+  need_initramfs=1
+fi
+if ((need_initramfs)); then
+  if have update-initramfs; then
+    as_root update-initramfs -u -k all
+  else
+    warn "update-initramfs is missing; fnmode will not apply at boot"
+  fi
+fi
 
 current="$(cat /sys/module/hid_apple/parameters/fnmode 2>/dev/null || printf 'unknown')"
 if [[ "$current" == "$FNMODE" ]]; then

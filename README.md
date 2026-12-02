@@ -49,7 +49,7 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | `00-preflight` | Confirms model/distro/root; prints current state | – |
 | `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`, `xfce4-screensaver`… | – |
 | `20-wifi` | Pins BCM43224 to `wl`, blacklists `brcmsmac`/`bcma`/`ssb`, disables NM Wi-Fi powersave | – |
-| `30-input` | Writes `options hid_apple fnmode=2` and applies it to the running kernel | sometimes |
+| `30-input` | Writes `options hid_apple fnmode=1`, rebuilds the initramfs when the option is missing, applies it to the running kernel | on the next boot |
 | `35-ime` | fcitx5 + Pinyin (`fcitx5-chinese-addons`), GTK2/3/4 and Qt5/6 frontends, `im-config` selection and a seeded Pinyin profile | logout |
 | `40-display` | Adds `acpi_backlight=native` (this machine only exposes the 15-step ACPI backlight), udev permissions for the keyboard backlight, sleep/resume restore hook | yes |
 | `45-xorg` | Persists libinput touchpad tuning; installs a TearFree drop-in (no-op on this Xorg stack, see `docs/desktop.md`) | re-login |
@@ -102,8 +102,9 @@ tests/run.sh            offline checks used by CI
 - `intel_backlight` only appears after a reboot with `acpi_backlight=native`.
   If your panel stays dark at boot, remove the parameter from
   `/etc/default/grub` and run `sudo update-grub` (see `docs/backlight.md`).
-- Default `fnmode=2` makes F1–F12 primary; `FNMODE=1` restores Apple-style
-  media keys first, `FNMODE=3` keeps the kernel's auto mode.
+- Default `fnmode=1` makes the top row media keys first (brightness, keyboard
+  backlight, volume) with Fn for F1–F12. Set `FNMODE=2` for F-keys primary, or
+  `FNMODE=3` for the kernel's auto mode.
 - Hibernate needs a larger swap LV; the LVM commands are in `docs/power.md`.
 - UPower's stock hybrid-sleep action cannot work with this swap; the critical
   battery action is a clean shutdown at 5 % (`docs/power.md`).

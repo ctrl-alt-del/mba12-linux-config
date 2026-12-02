@@ -41,8 +41,10 @@ map to `45-xorg`; `--only shortcuts` and `--only firefox` map to
 Step 40 adds `acpi_backlight=native` to the kernel command line and runs
 `update-grub`; without a reboot the panel still has 15 coarse steps.
 
-Step 30 changes `hid_apple fnmode` in the running kernel when possible, but a
-reboot is the reliable path.
+Step 30 writes `options hid_apple fnmode=1`, adds it to the initramfs (and
+rebuilds the image when the option is missing — the module is loaded from the
+initramfs for the LUKS passphrase) and patches the running kernel. A reboot
+is still the reliable path.
 
 ## 3b. Log out and back in
 

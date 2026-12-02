@@ -48,6 +48,7 @@ fi
 
 # --- input -----------------------------------------------------------------
 check "hid_apple fnmode matches config" '[[ -f /etc/modprobe.d/mba12-hid-apple.conf ]] && [[ "$(cat /sys/module/hid_apple/parameters/fnmode 2>/dev/null)" == "$(sed -n "s/^options hid_apple fnmode=//p" /etc/modprobe.d/mba12-hid-apple.conf)" ]]'
+check "fnmode option is inside the initramfs" 'have lsinitramfs && lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null | grep -q mba12-hid-apple'
 check "trackpad driver bcm5974 loaded" 'lsmod | grep -q "^bcm5974"'
 check "audio codec is CS4206" 'grep -q "Cirrus Logic CS4206" /proc/asound/card0/codec#0 2>/dev/null'
 

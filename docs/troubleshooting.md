@@ -73,10 +73,10 @@ cat /sys/module/hid_apple/parameters/fnmode
 sudo ./install.sh --apply --only input          # FNMODE=1|2|3
 ```
 
-- `2` = F1–F12 first, `Fn` for media (repo default).
-- `1` = media keys first, `Fn` for F1–F12 (Apple-like).
+- `2` = F1–F12 first, `Fn` for media.
+- `1` = media keys first, `Fn` for F1–F12 (repo default, Apple-like).
 - `3` = kernel auto (what the machine had before this repo).
-- To change permanently: `FNMODE=1 sudo ./install.sh --apply --only input`.
+- To change permanently: `FNMODE=2 sudo ./install.sh --apply --only input`.
 
 ## Trackpad
 

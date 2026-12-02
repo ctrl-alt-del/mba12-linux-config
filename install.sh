@@ -63,7 +63,7 @@ Options:
   -h, --help         Show this help.
 
 Environment:
-  FNMODE=1|2|3       hid_apple Fn behaviour for step 30 (default: 2).
+  FNMODE=1|2|3       hid_apple Fn behaviour for step 30 (default: 1).
   MBA_FORCE=1        Allow running on a machine that is not a MacBookAir5,2.
 EOF
 }
