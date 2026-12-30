@@ -153,6 +153,8 @@ check "show-windows key opens rofi window switcher" '[[ "$(as_user xfconf-query 
 check "app-launcher key opens rofi application launcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86LaunchB" 2>/dev/null)" == *"/mba-rofi apps" ]]'
 check "Super+Space opens rofi application launcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>space" 2>/dev/null)" == *"/mba-rofi apps" ]]'
 check "Super+R opens rofi command runner" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>r" 2>/dev/null)" == *"/mba-rofi run" ]]'
+check "window buttons use macOS-style left layout" '[[ "$(as_user xfconf-query -c xfwm4 -p /general/button_layout 2>/dev/null)" == "CHM|O" ]]'
+check "window buttons use macOS-style colored theme" '[[ "$(as_user xfconf-query -c xfwm4 -p /general/theme 2>/dev/null)" == "Mint-Y-Aqua-Mac" && -f "$HOME/.themes/Mint-Y-Aqua-Mac/xfwm4/close-active.png" ]]'
 check "Super+Tab opens rofi window switcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>Tab" 2>/dev/null)" == *"/mba-rofi windows" ]]'
 check "native Super+Tab shortcut disabled" '[[ -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/<Super>Tab" 2>/dev/null || true)" ]]'
 check "Alt+Tab still cycles windows" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/<Alt>Tab" 2>/dev/null)" == "cycle_windows_key" ]]'

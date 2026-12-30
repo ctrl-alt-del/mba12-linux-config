@@ -18,6 +18,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Battery care | 80 % charge notification | once per AC plug-in |
 | Lock screen | `light-locker` → LightDM `slick-greeter` | same UI as cold-boot login; `mba-display-wake` recovers the display |
 | Display | `Xft/DPI` | 96 (stock) |
+| Window buttons | xfwm4 layout + theme | close/min/max (red/yellow/green) on the left, menu on the right |
 | Trackpad | Xorg/libinput options | see below |
 | Rendering | TearFree | installed, but ignored on this Xorg stack |
 | Firefox | VA-API | on (i965) |
@@ -248,6 +249,19 @@ the existing `Super+E/P/R` bindings:
 **Settings → Keyboard → Application Shortcuts**; they are ordinary
 `/commands/custom/...` and `/xfwm4/custom/...` entries in the
 `xfce4-keyboard-shortcuts` channel.
+
+Step 70 also sets the xfwm4 window-button layout to `CHM|O`: close,
+minimize and maximize on the left, matching macOS, with the window menu on
+the right. It builds a per-user theme `~/.themes/Mint-Y-Aqua-Mac` that
+symlinks Mint-Y-Aqua's assets and overlays red/yellow/green button PNGs from
+`config/xfwm4-macos/`; the system Mint-Y-Aqua theme is untouched. The stock
+layout/theme are `O|HMC` and `Mint-Y-Aqua`; revert with:
+
+```bash
+xfconf-query -c xfwm4 -p /general/button_layout -s 'O|HMC'
+xfconf-query -c xfwm4 -p /general/theme -s 'Mint-Y-Aqua'
+rm -rf ~/.themes/Mint-Y-Aqua-Mac
+```
 
 The screenshot shortcuts call `bin/mba-screenshot` (symlinked to
 `~/.local/bin/mba-screenshot`). It saves a timestamped PNG to `~/Desktop`

@@ -368,6 +368,12 @@ fi
 if ! grep -Eq 'xfconf: xfce4-keyboard-shortcuts /commands/custom/<Super>Tab =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super>Tab' "$tmp/plan.log"; then
   bad "dry run does not configure Super+Tab"
 fi
+if ! grep -Eq 'xfconf: xfwm4 /general/button_layout =|unchanged: xfwm4 /general/button_layout' "$tmp/plan.log"; then
+  bad "dry run does not configure the window button layout"
+fi
+if ! grep -q 'Mint-Y-Aqua-Mac' "$tmp/plan.log"; then
+  bad "dry run does not configure the macOS-style window button theme"
+fi
 
 if [[ -n "$(find "$tmp/home" -mindepth 1 \
   ! -path "$tmp/home/.local" \

@@ -123,6 +123,43 @@ fi
 # Thunar instead; optical media still automounts.
 xfconf_set thunar-volman /automount-drives/enabled bool false
 
+# --- window decorations ----------------------------------------------------
+# macOS places close/minimize/maximize on the left with red/yellow/green
+# circles. Build a per-user XFWM theme that symlinks Mint-Y-Aqua's assets and
+# replaces only the close/hide/maximize PNGs from config/xfwm4-macos; the
+# system theme stays untouched.
+mac_theme="$HOME/.themes/Mint-Y-Aqua-Mac"
+theme_src=/usr/share/themes/Mint-Y-Aqua/xfwm4
+button_src="$MBA_REPO_ROOT/config/xfwm4-macos"
+if [[ -d "$theme_src" && -d "$button_src" ]]; then
+  if ((DRY_RUN)); then
+    plan "build macOS-style xfwm4 button theme at $mac_theme"
+  else
+    mkdir -p -- "$mac_theme/xfwm4"
+    for src in "$theme_src"/*; do
+      name="${src##*/}"
+      case "$name" in
+        close-*.png|hide-*.png|maximize-*.png|maximize-toggled-*.png) continue ;;
+      esac
+      ln -sfn -- "$src" "$mac_theme/xfwm4/$name"
+    done
+    for src in "$button_src"/*.png; do
+      install -m 0644 -- "$src" "$mac_theme/xfwm4/${src##*/}"
+    done
+    if [[ $EUID -eq 0 ]]; then
+      chown -R -h -- "$MBA_TARGET_USER:$MBA_TARGET_GROUP" "$HOME/.themes" 2>/dev/null || true
+    fi
+    ok "built xfwm4 theme: Mint-Y-Aqua-Mac"
+  fi
+  xfconf_set xfwm4 /general/theme string 'Mint-Y-Aqua-Mac'
+else
+  warn "Mint-Y-Aqua xfwm4 theme or macOS button assets missing; keeping current theme"
+fi
+# XFWM's layout string lists buttons left-to-right with "|" as the title
+# separator; keep the window menu button on the right so right-click access
+# is preserved.
+xfconf_set xfwm4 /general/button_layout string 'CHM|O'
+
 # --- Mac-style shortcuts ---------------------------------------------------
 keybind() { xfconf_set xfce4-keyboard-shortcuts "$1" string "$2"; }
 
