@@ -1,12 +1,12 @@
 #!/bin/sh
 # Managed by mba12-linux-config.
 #
-# Closing the lid while this Air is already in S3 wakes it through the LID0
-# GPE: the machine comes back with the panel dark and stays awake, which is
-# the "lid shut, hot machine, black screen on resume" failure. Wake-on-lid-open
-# is worth keeping, so LID0 stays armed and this hook undoes the spurious
-# wake: a few seconds after the resume, if the lid is still closed, suspend
-# again. Opening the lid then wakes the machine normally.
+# Closing the lid while this Air is already in S3 used to wake it through the
+# LID0 GPE: the machine came back with the panel dark and stayed awake, which
+# is the "lid shut, hot machine, black screen on resume" failure. Step 50 now
+# disables LID0 as a wake source (mba12-lid-wake.service), so this hook is a
+# fallback in case LID0 wake is re-enabled manually: a few seconds after such
+# a resume, if the lid is still closed, suspend again.
 #
 # systemd-sleep runs the "post" phase; that phase starts a transient timer
 # which calls this script again with "recheck" (the timer survives the

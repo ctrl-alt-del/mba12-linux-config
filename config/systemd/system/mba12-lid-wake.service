@@ -1,0 +1,20 @@
+# Managed by mba12-linux-config.
+# On this MacBook Air the LID0 wake source and EC GPEs cause a spurious wake a
+# few seconds after suspend, even with the lid open (ACPI battery/EC queries
+# trigger the same GPE family). The lid switch still reports lid open/closed
+# to xfce4-power-manager; only its wake bit is turned off here, and ACPI EC
+# events are stopped from waking the system. Wake with the keyboard, trackpad
+# or power button instead.
+[Unit]
+Description=Disable spurious ACPI/EC wake sources on the MacBook Air
+After=local-fs.target
+ConditionPathExists=/proc/acpi/wakeup
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'grep -q "^LID0.*enabled" /proc/acpi/wakeup && echo LID0 > /proc/acpi/wakeup || true'
+ExecStart=/bin/sh -c 'test -w /sys/module/acpi/parameters/ec_no_wakeup && echo Y > /sys/module/acpi/parameters/ec_no_wakeup || true'
+
+[Install]
+WantedBy=multi-user.target

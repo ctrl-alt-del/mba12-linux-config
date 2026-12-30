@@ -14,6 +14,13 @@ touches this if the default is not `deep` (then it adds
 
 Suspend with `systemctl suspend`, the lid, or the XFCE power menu.
 
+The XFCE menu asks logind to suspend through polkit. After unlocking from the
+lock screen the session can briefly look inactive and pop an “Authentication
+is required to suspend” dialog. Step 50 installs
+`/etc/polkit-1/rules.d/49-mba12-power.rules`, which allows the local desktop
+user to suspend without a password; other privileged actions keep their normal
+authentication.
+
 ## Power button
 
 Xfce's default `power-button-action` is `3` (shut down). While the desktop is
@@ -77,7 +84,8 @@ shut: xfce4-power-manager only looks at the action when the lid moves. A udev
 rule (`config/udev/rules.d/99-mba12-lid-ac.rules`) starts
 `mba12-lid-ac.service` on AC removal; the helper reads `LID0` and suspends
 when the lid is closed, the same end state as closing the lid on battery.
-Opening the lid wakes the machine as usual.
+Because `LID0` wake is disabled (below), wake the machine with the keyboard,
+trackpad or power button after opening the lid.
 
 `/etc/systemd/logind.conf.d/10-mba12-lid.conf` repeats the policy for logind
 (`HandleLidSwitch=suspend` on battery, `HandleLidSwitchExternalPower=ignore`
@@ -85,49 +93,34 @@ on AC). XFCE takes a `handle-lid-switch` inhibitor, so logind only acts when
 the desktop is not running; it reads the drop-in at start, so that fallback
 takes effect at the next boot.
 
-## The lid-close wake and the black screen
+## The spurious wake, the lid wake source and the black screen
 
-On this Air, closing the lid while the machine is **already in S3** wakes it
-through the `LID0` GPE. It then keeps running with the panel dark — the
-"resume failed, the screen stays black" report. The kernel is fine (resume
-takes ~200 ms); the display never comes back because the embedded controller
-still thinks the lid is shut.
+On this Air, `LID0` (and the ACPI/EC GPEs triggered by battery/EC queries)
+could wake the machine a few seconds after a manual suspend, even with the
+lid open and on battery. The same lid event from S3 also caused the old
+"resume failed, the screen stays black" report: the kernel resumed, but the
+panel stayed dark because the embedded controller still thought the lid was
+shut. Disabling `LID0` as a wake source fixed both: a manual suspend now stays
+asleep until the keyboard, trackpad or power button is used.
 
-Wake-on-lid-open is worth keeping, so `LID0` stays armed and step 50 installs
-a sleep hook instead:
-
-`/usr/lib/systemd/system-sleep/mba12-lid-guard` — after a resume, if the lid
-is still closed, it starts a 10 s transient timer. If the lid is still closed
-then, the timer suspends the machine again. Opening the lid wakes it normally,
-panel on. Six re-suspends per 10 minutes are allowed, so a misbehaving device
-cannot keep the machine in a wake loop.
+`mba12-lid-wake.service` (installed and enabled by step 50) disables `LID0`
+and sets `acpi.ec_no_wakeup=Y` at boot:
 
 ```bash
-journalctl -t mba12-lid-guard -b
-cat /proc/acpi/button/lid/LID0/state
+grep LID0 /proc/acpi/wakeup       # LID0 ... *disabled
+cat /sys/module/acpi/parameters/ec_no_wakeup   # Y
+systemctl status mba12-lid-wake.service
 ```
 
-If the guard is not enough, the documented fallback is to stop the lid from
-waking the machine at all; the keyboard (or the power button, if `XHC1` is
-disabled too) then wakes it:
+`LID0` is only a wake source; the lid switch itself keeps working, so
+`xfce4-power-manager` still suspends on battery lid close, locks on AC lid
+close, and `mba12-lid-ac` still suspends when the charger is removed with the
+lid shut. The trade-off is that opening the lid no longer wakes the machine
+automatically; press a key, use the trackpad or press the power button.
 
-```bash
-echo LID0 | sudo tee /proc/acpi/wakeup     # temporary, until reboot
-```
-
-Persist it with a one-shot unit:
-
-```ini
-[Unit]
-Description=Disable lid wake on the MacBook Air
-[Service]
-Type=oneshot
-ExecStart=/bin/sh -c 'echo LID0 > /proc/acpi/wakeup'
-[Install]
-WantedBy=multi-user.target
-```
-
-`LID0` is only a wake source; the lid switch itself keeps working.
+`/usr/lib/systemd/system-sleep/mba12-lid-guard` stays installed as a fallback
+in case `LID0` wake is re-enabled manually: after a resume it re-suspends
+when the lid is still closed, at most six times per 10 minutes.
 
 ## Power profiles
 
@@ -342,10 +335,11 @@ was tried or considered and rejected.
   sources. The Air is used on the charger with the lid shut — long downloads,
   an external display — so the AC action locks the screen instead of ending
   the session. Change `lid-action-on-ac` in step 70 if that is wrong for you.
-- **Disable `LID0` wake (the Arch MacBook fix).** It fixes the spurious wake,
-  but opening the lid no longer resumes the machine; the keyboard (or the
-  power button, with `XHC1` also disabled) has to. The sleep hook keeps
-  wake-on-lid-open instead; the LID0 fallback is above.
+- **Keep `LID0` armed and only re-suspend after a lid wake.** The sleep hook
+  does prevent the machine from staying up with a dark panel, but it cannot
+  stop the spurious 4–5 s wake after a manual suspend with the lid open.
+  Disabling `LID0` wake is the only reliable fix and costs wake-on-lid-open;
+  wake with the keyboard, trackpad or power button instead.
 - **Hibernate with a larger swap.** Possible (the LV commands are above), but
   9 GiB of swap costs SSD space and this machine does not need hibernation.
   Leaving a `RESUME=` that fails at allocation would be worse than no setup.

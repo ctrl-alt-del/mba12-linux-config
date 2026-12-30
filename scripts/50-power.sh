@@ -25,10 +25,16 @@ else
 fi
 
 # --- lid wake guard ---------------------------------------------------------
-# Closing the lid while the machine is already in S3 wakes it through LID0
-# and leaves the panel dark (docs/power.md). The sleep hook re-suspends when
-# the lid is still closed a few seconds after such a wake; logind carries the
-# same policy as a fallback for when xfce4-power-manager is not running.
+# On this Air LID0 and EC GPE activity wake the machine spuriously a few
+# seconds after suspend even with the lid open (the same ACPI/EC activity that
+# storms while reading the battery). Disable LID0 as a wake source and suppress
+# ACPI EC wake events at boot; the lid switch still drives xfce4-power-manager's
+# battery-suspend/AC-lock actions, and keyboard, trackpad or the power button
+# wake the machine. Keep mba12-lid-guard installed as a fallback if LID0 wake
+# is re-enabled manually. Logind carries the same lid policy as a fallback for
+# when xfce4-power-manager is not running.
+install_repo_file config/systemd/system/mba12-lid-wake.service \
+  /etc/systemd/system/mba12-lid-wake.service 0644
 install_repo_file config/systemd/system-sleep/mba12-lid-guard \
   /usr/lib/systemd/system-sleep/mba12-lid-guard 0755
 install_repo_file config/logind.conf.d/10-mba12-lid.conf \
@@ -93,9 +99,28 @@ EOF
   fi
 fi
 
+# Suspending from the XFCE menu goes through logind/polkit. The stock policy
+# already allows an active local session, but right after unlocking the
+# session can briefly be considered inactive and the menu pops a password
+# dialog. Allow the local desktop user to suspend without one; all other
+# privileged actions keep their normal authentication.
+install_content /etc/polkit-1/rules.d/49-mba12-power.rules 0644 <<EOF
+/* Managed by mba12-linux-config: allow the local desktop user to suspend
+ * without a polkit password prompt. */
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.freedesktop.login1.suspend" ||
+         action.id == "org.xfce.power.xfce4-pm-helper") &&
+        subject.local == true && subject.user == "$MBA_TARGET_USER") {
+        return polkit.Result.YES;
+    }
+});
+EOF
+
 as_root systemctl daemon-reload
+as_root systemctl enable mba12-lid-wake.service
 as_root systemctl enable mba12-power.service
 if ((!DRY_RUN)); then
+  as_root systemctl start mba12-lid-wake.service || warn "mba12-lid-wake.service did not start"
   as_root systemctl restart mba12-power.service || warn "mba12-power.service did not start"
   as_root udevadm control --reload-rules || warn "could not reload udev rules"
   as_root udevadm trigger --subsystem-match=power_supply || true

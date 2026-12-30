@@ -281,6 +281,9 @@ fi
 if ! grep -q 'mba12-lid-guard' "$tmp/plan.log"; then
   bad "dry run does not install the lid-wake guard"
 fi
+if ! grep -q 'mba12-lid-wake.service' "$tmp/plan.log"; then
+  bad "dry run does not install the LID0 wake-disable service"
+fi
 if ! grep -q 'mba12-power.service' "$tmp/plan.log"; then
   bad "dry run does not install the power-profile service"
 fi
