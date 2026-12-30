@@ -30,7 +30,16 @@ done < <(find "$ROOT" -type f -not -path '*/.git/*' -not -path '*/.research/*' -
 # ---------------------------------------------------------------------------
 section "shellcheck"
 if command -v shellcheck >/dev/null 2>&1; then
-  mapfile -t scripts < <(find "$ROOT/scripts" "$ROOT/lib" "$ROOT/bin" "$ROOT/libexec" -type f | sort)
+  mapfile -t scripts < <(
+    find "$ROOT/scripts" "$ROOT/lib" "$ROOT/bin" "$ROOT/libexec" -type f | sort |
+      while IFS= read -r file; do
+        case "$(head -n1 -- "$file" 2>/dev/null || true)" in
+          '#!/usr/bin/env bash'|'#!/bin/bash'|'#!/bin/sh'|'#!/bin/dash')
+            printf '%s\n' "$file"
+            ;;
+        esac
+      done
+  )
   scripts+=("$ROOT/install.sh")
   if ! shellcheck -x -S error "${scripts[@]}"; then
     bad "shellcheck reported errors"

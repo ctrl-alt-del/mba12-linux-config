@@ -144,7 +144,7 @@ if [[ -d "$theme_src" && -d "$button_src" ]]; then
     for src in "$theme_src"/*; do
       name="${src##*/}"
       case "$name" in
-        close-*.png|hide-*.png|maximize-*.png|maximize-toggled-*.png) continue ;;
+        close-*.png|hide-*.png|maximize-*.png) continue ;;
       esac
       ln -sfn -- "$src" "$mac_theme/xfwm4/$name"
     done

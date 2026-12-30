@@ -143,6 +143,7 @@ check "night-light autostart installed" '[[ -f "$HOME/.config/autostart/mba12-ni
 check "keyboard-backlight idle autostart installed" '[[ -f "$HOME/.config/autostart/mba12-kbd-idle.desktop" ]]'
 whisker_plugin="$(as_user xfconf-query -c xfce4-panel -l -v 2>/dev/null |
   awk '$2 == "whiskermenu" { sub("^/plugins/", "", $1); print $1; exit }' || true)"
+# shellcheck disable=SC2034  # referenced inside the eval check below
 apple_icon="$HOME/.local/share/icons/hicolor/scalable/apps/mba12-apple.svg"
 if [[ -n "$whisker_plugin" ]]; then
   check "Whisker button uses the Apple icon" '[[ -f "$apple_icon" && "$(as_user xfconf-query -c xfce4-panel -p "/plugins/$whisker_plugin/button-icon" 2>/dev/null)" == "$apple_icon" ]]'
