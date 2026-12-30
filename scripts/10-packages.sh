@@ -19,7 +19,7 @@ CORE_PKGS=(
   pciutils usbutils lm-sensors smartmontools iw
   wmctrl xprintidle gammastep rofi
   python3-gi gir1.2-gtk-3.0 python3-cairo pulseaudio-utils xinput
-  light-locker
+  light-locker xfce4-clipman-plugin
 )
 
 # Power, thermals and backlight control. tlp-rdw (the TLP radio wizard) is

@@ -339,6 +339,37 @@ else
   warn "leaving the panel plugin's volume keys enabled"
 fi
 
+# --- clipboard history -----------------------------------------------------
+# Clipman's packaged autostart entry is Hidden=true (it expects a panel
+# plugin to start the daemon). Start the daemon from a user autostart entry
+# so clipboard history works without adding another panel icon. Settings live
+# in the xfce4-panel channel under /plugins/clipman.
+if command -v xfce4-clipman >/dev/null 2>&1; then
+  install_user_file "$HOME/.config/autostart/mba12-clipman.desktop" 0644 <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Clipboard history
+Comment=Clipman clipboard history daemon (mba12-linux-config)
+Exec=xfce4-clipman
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+  xfconf_set xfce4-panel /plugins/clipman/settings/save-on-quit bool true
+  xfconf_set xfce4-panel /plugins/clipman/settings/max-texts-in-history uint 30
+  xfconf_set xfce4-panel /plugins/clipman/settings/max-images-in-history uint 5
+  xfconf_set xfce4-panel /plugins/clipman/settings/add-primary-clipboard bool false
+  xfconf_set xfce4-panel /plugins/clipman/settings/persistent-primary-clipboard bool false
+  xfconf_set xfce4-panel /plugins/clipman/settings/history-ignore-primary-clipboard bool true
+  xfconf_set xfce4-panel /plugins/clipman/tweaks/popup-at-pointer bool true
+  keybind '/commands/custom/<Super><Shift>V' 'xfce4-popup-clipman'
+  if ((!DRY_RUN)) && ! pgrep -u "$(user_uid)" -x xfce4-clipman >/dev/null 2>&1; then
+    as_user nohup xfce4-clipman >/dev/null 2>&1 </dev/null &
+    ok "started xfce4-clipman daemon"
+  fi
+else
+  warn "xfce4-clipman is not installed; run --only packages for clipboard history"
+fi
+
 # --- Apple mark on the Whisker menu -----------------------------------------
 # Whisker's button-icon accepts an absolute path. Using the path avoids
 # depending on a user hicolor icon cache (which may not exist on a fresh

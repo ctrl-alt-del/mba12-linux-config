@@ -321,6 +321,9 @@ chmod +x "$tmp/bin/light-locker-command"
 # mba-rofi shortcut branch is exercised without writing the real HOME.
 printf '#!/bin/sh\nexit 0\n' >"$tmp/home/.local/bin/mba-rofi"
 chmod +x "$tmp/home/.local/bin/mba-rofi"
+# Pretend clipman is installed so step 70 exercises its config branch.
+printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/xfce4-clipman"
+chmod +x "$tmp/bin/xfce4-clipman"
 
 if ! PATH="$tmp/bin:$PATH" HOME="$tmp/home" \
   bash "$ROOT/install.sh" --dry-run >"$tmp/plan.log" 2>&1; then
@@ -376,6 +379,12 @@ if ! grep -q 'Mint-Y-Aqua-Mac' "$tmp/plan.log"; then
 fi
 if ! grep -Eq 'xfce4-power-manager /xfce4-power-manager/show-panel-label =|unchanged: xfce4-power-manager /xfce4-power-manager/show-panel-label' "$tmp/plan.log"; then
   bad "dry run does not configure the panel battery label"
+fi
+if ! grep -q 'mba12-clipman.desktop' "$tmp/plan.log"; then
+  bad "dry run does not install the clipboard history autostart"
+fi
+if ! grep -Eq 'xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V' "$tmp/plan.log"; then
+  bad "dry run does not configure the clipboard history shortcut"
 fi
 
 if [[ -n "$(find "$tmp/home" -mindepth 1 \

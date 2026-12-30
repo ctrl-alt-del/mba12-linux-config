@@ -15,6 +15,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Lid | On battery / on AC | suspend / lock screen (keep running) |
 | Critical battery | Action | shut down (hibernate is unavailable) |
 | Panel battery label | Percentage + remaining time | shown on battery/discharging; hidden by XFCE when full/AC |
+| Clipboard history | Clipman daemon + `Super+Shift+V` | 30 text entries, 5 images, saved across logout |
 | Power profile | `mba-power` picker | `auto` at install, `Super+Shift+P` |
 | Battery care | 80 % charge notification | once per AC plug-in |
 | Lock screen | `light-locker` → LightDM `slick-greeter` | same UI as cold-boot login; `mba-display-wake` recovers the display |
@@ -341,6 +342,31 @@ provide the macOS material blur, so it uses a translucent dark surface. To
 revert, remove the `XF86LaunchA`/`XF86LaunchB`/`Super+Space`/`Super+R` custom
 entries, remove the `/commands/custom/Super_L` override, and delete the
 `~/.config/rofi` symlinks; then restart xfsettingsd.
+
+## Clipboard history
+
+Step 10 installs `xfce4-clipman-plugin` (which pulls in the `xfce4-clipman`
+daemon and the `xfce4-popup-clipman` command). Its packaged autostart entry is
+`Hidden=true` because it normally expects the Xfce panel plugin to start it,
+so step 70 installs `~/.config/autostart/mba12-clipman.desktop` instead and
+configures the daemon through the `xfce4-panel` channel:
+
+```text
+/plugins/clipman/settings/save-on-quit                  true
+/plugins/clipman/settings/max-texts-in-history          30
+/plugins/clipman/settings/max-images-in-history         5
+/plugins/clipman/settings/add-primary-clipboard         false
+/plugins/clipman/settings/persistent-primary-clipboard  false
+/plugins/clipman/settings/history-ignore-primary-clipboard true
+/plugins/clipman/tweaks/popup-at-pointer                true
+```
+
+`Super+Shift+V` runs `xfce4-popup-clipman`, opening the history menu at the
+mouse pointer; clicking an entry copies it back to the clipboard. If the
+helper is missing, step 70 warns and skips the configuration. To remove it,
+delete `~/.config/autostart/mba12-clipman.desktop`, remove the
+`/commands/custom/<Super><Shift>V` shortcut, and optionally
+`sudo apt remove xfce4-clipman-plugin`.
 
 ## Whisker menu icon
 
