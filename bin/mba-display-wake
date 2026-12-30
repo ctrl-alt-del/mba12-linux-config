@@ -1,0 +1,119 @@
+#!/bin/sh
+# mba-display-wake - wake the session X display after a light-locker unlock.
+#
+# light-locker hands the screen to the LightDM greeter on another VT. On this
+# Air the switch back to the session X server has left the panel dark until
+# another VT switch. This watcher listens for light-locker's ScreenSaver
+# ActiveChanged unlock signal, logind's session Unlock signal and the session
+# becoming active again, then forces DPMS on, refreshes the screen and lets
+# xrandr re-apply the output mode as soon as the session is active again.
+# `mba-display-wake --wake` runs the same recovery by hand.
+
+set -u
+
+wake_display() {
+  if command -v xset >/dev/null 2>&1; then
+    xset dpms force on 2>/dev/null || true
+    xset s reset 2>/dev/null || true
+  fi
+  if command -v xrandr >/dev/null 2>&1; then
+    xrandr --auto 2>/dev/null || true
+  fi
+  if command -v xset >/dev/null 2>&1; then
+    xset dpms force on 2>/dev/null || true
+  fi
+  if command -v xrefresh >/dev/null 2>&1; then
+    xrefresh 2>/dev/null || true
+  fi
+  logger -t mba12-display-wake 'woke X display after unlock' 2>/dev/null || true
+}
+
+if [ "${1:-}" = "--wake" ]; then
+  wake_display
+  exit 0
+fi
+
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  echo "Usage: mba-display-wake [--wake]"
+  exit 0
+fi
+
+if ! command -v dbus-monitor >/dev/null 2>&1 && ! command -v gdbus >/dev/null 2>&1; then
+  exit 0
+fi
+
+runtime="${XDG_RUNTIME_DIR:-/tmp}"
+lock_file="$runtime/mba12-display-wake.lock"
+exec 9>"$lock_file" 2>/dev/null || true
+if command -v flock >/dev/null 2>&1; then
+  flock -n 9 || exit 0
+fi
+
+fifo="$runtime/mba12-display-wake.fifo"
+rm -f "$fifo"
+mkfifo "$fifo" || exit 0
+p1=""
+p2=""
+cleanup() {
+  [ -n "$p1" ] && kill "$p1" 2>/dev/null || true
+  [ -n "$p2" ] && kill "$p2" 2>/dev/null || true
+  rm -f "$fifo"
+}
+trap cleanup EXIT INT TERM
+
+delay="${MBA_WAKE_DELAY:-1.5}"
+last_wake=0
+
+# light-locker implements org.freedesktop.ScreenSaver and emits ActiveChanged
+# on the session bus when the lock ends; systemd-logind also emits Unlock when
+# the session is unlocked. Watch both and wake the display on either.
+if command -v dbus-monitor >/dev/null 2>&1; then
+  dbus-monitor --session \
+    "type='signal',interface='org.freedesktop.ScreenSaver',member='ActiveChanged'" \
+    >"$fifo" 2>/dev/null &
+  p1=$!
+fi
+if command -v gdbus >/dev/null 2>&1; then
+  session_id="${XDG_SESSION_ID:-}"
+  if [ -z "$session_id" ]; then
+    session_id="$(loginctl show-session self -p Id --value 2>/dev/null || true)"
+  fi
+  session_path="/org/freedesktop/login1/session/${session_id:-auto}"
+  gdbus monitor --system --dest org.freedesktop.login1 \
+    --object-path "$session_path" >"$fifo" 2>/dev/null &
+  p2=$!
+fi
+
+maybe_wake() {
+  now="$(date +%s)"
+  if [ "$last_wake" -ne 0 ] && [ $((now - last_wake)) -lt 5 ]; then
+    return 0
+  fi
+  last_wake="$now"
+  sleep "$delay"
+  wake_display
+}
+
+while IFS= read -r line; do
+  case "$line" in
+    *"member=ActiveChanged"*)
+      if IFS= read -r value; then
+        case "$value" in
+          *"boolean false"*)
+            maybe_wake
+            ;;
+        esac
+      fi
+      ;;
+    *"org.freedesktop.login1.Session.Unlock"*)
+      maybe_wake
+      ;;
+    *"PropertiesChanged"*"Active"*)
+      case "$line" in
+        *"<true>"*|*"true"*)
+          maybe_wake
+          ;;
+      esac
+      ;;
+  esac
+done <"$fifo"

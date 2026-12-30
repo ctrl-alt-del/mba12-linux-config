@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
-  <!-- mba12-linux-config: fallback avatar for xfce4-screensaver.
-       Step 60 symlinks this file to ~/.face. The dialog reads the
-       AccountsService picture first, then ~/.face, and only falls back to the
-       icon theme's square avatar-default when neither exists.
+  <!-- mba12-linux-config: fallback avatar for the lock screen/greeter.
+       Step 60 symlinks this file to ~/.face. AccountsService pictures take
+       precedence; slick-greeter and the dialog then fall back to ~/.face and
+       the icon theme's default avatar.
        To use a real photo instead:
          rm ~/.face && cp ~/Pictures/me.jpg ~/.face -->
   <defs>

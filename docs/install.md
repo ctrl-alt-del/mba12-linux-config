@@ -135,9 +135,9 @@ Per-user files written by steps 35, 60 and 70 (remove or edit manually):
 ~/.config/autostart/mba12-night-light.desktop
 ~/.config/autostart/mba12-kbd-idle.desktop
 ~/.config/autostart/mba12-charge-care.desktop
-~/.config/autostart/light-locker.desktop  # Hidden=true: in-session locker instead
-~/.config/gtk-3.0/gtk.css                 # macOS-style unlock dialog skin
-~/.face                                   # circular fallback avatar for the lock screen
+~/.config/autostart/xfce4-screensaver.desktop  # Hidden=true: light-locker is the locker
+~/.config/autostart/mba12-display-wake.desktop  # wake X display after unlock
+~/.face                                   # circular fallback avatar
 ~/.mozilla/firefox/<profile>/user.js      # three user_pref lines
 ```
 

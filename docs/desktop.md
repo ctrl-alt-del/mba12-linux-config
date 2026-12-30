@@ -16,7 +16,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Critical battery | Action | shut down (hibernate is unavailable) |
 | Power profile | `mba-power` picker | `auto` at install, `Super+Shift+P` |
 | Battery care | 80 % charge notification | once per AC plug-in |
-| Lock screen | `xfce4-screensaver` | in session; light-locker disabled |
+| Lock screen | `light-locker` → LightDM `slick-greeter` | same UI as cold-boot login; `mba-display-wake` recovers the display |
 | Display | `Xft/DPI` | 96 (stock) |
 | Trackpad | Xorg/libinput options | see below |
 | Rendering | TearFree | installed, but ignored on this Xorg stack |
@@ -49,7 +49,7 @@ screen is locked.
 Lid actions are asymmetric: suspend on battery (value `1`), lock the screen
 and keep running on AC (value `3`, "lock screen"). On the charger the Air is
 used with the lid shut, so closing it there must not end the session; the
-in-session locker still asks for the password when the lid opens. Both values
+lock screen still asks for the password when the lid opens. Both values
 are written explicitly so a manual change is reset on the next run. "Lock
 screen when going to sleep" stays enabled. Removing the charger while the lid
 is already shut suspends through a udev helper, so the machine does not keep
@@ -61,37 +61,54 @@ step is idempotent and reports `unchanged:` for keys that already match.
 
 ## Screen locking
 
-Mint's default locker, `light-locker`, locks by asking LightDM to switch to a
-second X server (the greeter on VT8) and back. On this Air that hand-off has
-repeatedly come back with a black panel while the session itself kept
-running: the session X resumes, but the VT switch back leaves the screen
-dark, and only a text console gets you out (see
-[troubleshooting.md](troubleshooting.md#suspend)).
+Locking uses Linux Mint's default `light-locker`, which hands the screen to
+the LightDM greeter (`slick-greeter`) on a second VT. Locking and unlocking
+therefore show the same greeter UI as a cold boot: Mint-Y-Aqua theme with the
+macOS wallpaper configured in `/etc/lightdm/slick-greeter.conf`.
 
-Step 70 therefore switches to an in-session locker:
+Step 70 configures:
 
-- `xfce4-screensaver` (installed by step 10) locks inside the running session,
-  so there is no second X server and no VT hand-off.
-- `~/.config/autostart/light-locker.desktop` sets `Hidden=true`, and its
-  `lock-on-suspend` / `lock-on-lid` GSettings are turned off for the case
-  where something starts it anyway.
+- The old `~/.config/autostart/light-locker.desktop` (`Hidden=true` override)
+  is removed so Mint's stock `/etc/xdg/autostart/light-locker.desktop` starts
+  the locker; `lock-on-suspend` and `lock-on-lid` are enabled in GSettings.
+- `~/.config/autostart/xfce4-screensaver.desktop` keeps `xfce4-screensaver`
+  disabled so two lockers do not compete; its idle activation is also off in
+  xfconf.
 - `/general/LockCommand` (used by `xflock4` and Super+L) is set to
-  `xfce4-screensaver-command -l`, and xfce4-power-manager locks through the
-  same daemon before suspend (`lock-screen-suspend-hibernate`).
-- The screensaver's own idle activation is disabled so it does not fight
-  xfce4-power-manager's DPMS timers; it locks on suspend, lid close and a
-  manual lock only.
+  `light-locker-command -l`.
 
-`light-locker` leaves the session only on logout, so log out and back in after
-the first apply; step 70 prints a hint if it is still running. Check with:
+### Display recovery after unlock
+
+On this Air the VT hand-off back to the session X server has sometimes left
+the panel dark while the session kept running. `mba-display-wake` (autostart
+entry `mba12-display-wake.desktop`) watches the session's logind `Unlock`
+signal, the session `Active=true` property change after LightDM exits the
+greeter, and light-locker's ScreenSaver `ActiveChanged` signal; it debounces
+the burst and runs `xset dpms force on`, `xset s reset`, `xrandr --auto` and
+`xrefresh` on the session display. The same recovery can be run by hand:
+
+```bash
+mba-display-wake --wake
+```
+
+If the panel still stays dark, switch to a text console with `Ctrl+Alt+F2` and
+back with `Ctrl+Alt+F7`; the session is still running. As a last-resort
+workaround, stop locking before sleep (lock with Super+L after the screen is
+back):
+
+```bash
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lock-screen-suspend-hibernate -s false
+gsettings set apps.light-locker lock-on-suspend false
+```
+
+That trades the password prompt on wake for a reliably returning screen; it
+is a workaround, not a fix. Check the lock setup with:
 
 ```bash
 xfconf-query -c xfce4-session -p /general/LockCommand
-xfconf-query -c xfce4-screensaver -p /saver/idle-activation/enabled
+gsettings get apps.light-locker lock-on-suspend
+pgrep -af 'light-locker|mba-display-wake'
 ```
-
-The trade-off is that the greeter's "switch user" button is no longer part of
-the lock screen; `dm-tool switch-to-greeter` still works from a terminal.
 
 Removable drives are deliberately **not** auto-mounted
 (`/thunar-volman/automount-drives/enabled false`). Thunar's volume manager
@@ -106,74 +123,30 @@ card will then prompt again after resume.
 
 ### Look
 
-The unlock dialog is a GTK3 window and `xfce4-screensaver` names its widgets
-in `xfce4-screensaver-dialog.ui`. `dotfiles/.config/gtk-3.0/gtk.css` (step 60
-symlinks it to `~/.config/gtk-3.0/gtk.css`) skins it: a dark translucent
-rounded card, white labels, a white rounded password field with a blue focus
-ring, a blue Unlock button and a thin translucent top bar. Every rule is
-scoped under the dialog's `#screen` overlay, so no other GTK3 application
-changes.
+Locking now shows the same `slick-greeter` as a cold boot: it follows the
+system Mint‑Y‑Aqua theme and reads its background from
+`/etc/lightdm/slick-greeter.conf` (kept at the macOS wallpaper). The old
+macOS-inspired CSS skin for `xfce4-screensaver` was removed, so login and
+unlock stay on stock Mint styling.
 
-The avatar is not part of that CSS. The dialog asks AccountsService for the
-account picture, then reads `~/.face`, and only then falls back to the icon
-theme's `avatar-default` — a rounded square, which is why the default looked
-like a square inside the circular frame. Step 60 symlinks a circular SVG
-(`dotfiles/.face` → `~/.face`), and the dialog re-reads it on every lock. To
-use a real photo instead:
+The circular fallback avatar remains at `~/.face` (symlink to
+`dotfiles/.face`); AccountsService pictures in Settings → Users take
+precedence. To use a real photo instead:
 
 ```bash
 rm ~/.face && cp ~/Pictures/me.jpg ~/.face
 ```
 
-An AccountsService picture (Settings → Users) takes precedence over `~/.face`.
-Unlike the avatar, the skin's CSS is loaded when the screensaver daemon starts,
-so restart it (`pkill xfce4-screensaver`) or log out after changing the file.
-
-It cannot be a pixel-perfect copy of macOS: the layout (avatar beside the
-field, the button row) is fixed by the application, and the background is the
-current XFCE wallpaper, dimmed but not blurred. Lock the screen (Super+L) to
-see it. To return to the stock look, remove the symlink:
-
-```bash
-rm ~/.config/gtk-3.0/gtk.css
-```
-
-The file is plain CSS; a syntax error only affects the dialog, not the
-session. `tests/run.sh` parses it whenever GTK's Python bindings are installed.
-
-If a black screen still appears after unlocking, the locker is no longer the
-suspect and the remaining one is the display resume itself. Keep the locker
-for manual use, but stop it from locking before sleep so the session stays on
-its own VT across the suspend:
-
-```bash
-xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lock-screen-suspend-hibernate -s false
-xfconf-query -c xfce4-screensaver -p /lock/sleep-activation -s false
-```
-
-Then lock with Super+L after the screen is back. That is a workaround, not a
-fix; it trades the password prompt on wake for a screen that reliably returns.
-
 ### Rejected alternatives
 
-- **Keep light-locker and only turn off `lock-on-suspend`.** It turns the
-  black screen into "there is no password prompt" — the symptom disappears
-  because the lock disappears. The in-session locker keeps the lock and
-  removes the second X server.
-- **i3lock, betterlockscreen or swaylock.** They offer blur and arbitrary
-  layouts, but nothing integrates with `xfce4-power-manager`'s
-  lock-on-suspend or with `xflock4`; it would need another suspend hook and
-  would still be another X client that can fail after a resume.
+- **i3lock, betterlockscreen or swaylock.** They do not integrate with
+  `xfce4-power-manager`'s lock-on-suspend or with `xflock4`, need another
+  suspend hook, and would not match the cold-boot `slick-greeter` UI.
 - **A global macOS GTK theme (WhiteSur and similar).** Restyles every GTK
-  application and adds a large external dependency for one dialog. The CSS
-  here is scoped to the dialog's `#screen` overlay and cannot leak into other
-  programs.
-- **Patching `xfce4-screensaver-dialog.ui`.** The layout is compiled into the
-  package's resources; a local patch would be overwritten on the next
-  upgrade.
-- **Setting the avatar through AccountsService.** It also works, but the
-  picture lives outside the repo and would have to be redone on every
-  reinstall. AccountsService still wins over `~/.face` when a picture is set.
+  application and adds a large external dependency just for the greeter.
+- **Setting the avatar through AccountsService.** It works, but the picture
+  lives outside the repo and would have to be redone on every reinstall.
+  AccountsService still wins over `~/.face` when a picture is set.
 
 ## Touchpad
 

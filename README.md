@@ -47,15 +47,15 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | Step | Effect | Reboot? |
 | --- | --- | --- |
 | `00-preflight` | Confirms model/distro/root; prints current state | – |
-| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`, `xfce4-screensaver`… | – |
+| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`, `light-locker`… | – |
 | `20-wifi` | Pins BCM43224 to `wl`, blacklists `brcmsmac`/`bcma`/`ssb`, disables NM Wi-Fi powersave | – |
 | `30-input` | Writes `options hid_apple fnmode=1`, rebuilds the initramfs when the option is missing, applies it to the running kernel | on the next boot |
 | `35-ime` | fcitx5 + Pinyin (`fcitx5-chinese-addons`), GTK2/3/4 and Qt5/6 frontends, `im-config` selection and a seeded Pinyin profile | logout |
 | `40-display` | Adds `acpi_backlight=native` (this machine only exposes the 15-step ACPI backlight), udev permissions for the keyboard backlight, sleep/resume restore hook | yes |
 | `45-xorg` | Persists libinput touchpad tuning; installs a TearFree drop-in (no-op on this Xorg stack, see `docs/desktop.md`) | re-login |
 | `50-power` | TLP profile (Wi-Fi powersave off), UPower critical-battery backstop, lid-wake guard, AC-unplug lid guard, `mba-power` CPU profiles, mbpfan curve, sysctl, zram 25% zstd, earlyoom, fstrim; hibernate **only** if swap ≥ RAM | – |
-| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc`/`.face` (lock-screen avatar), `.config/rofi` and `.config/gtk-3.0` (lock-screen skin), installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd`, `mba-rofi`, `mba-rofi-keys`, `mba-power`, `mba-battery` into `~/.local/bin` | – |
-| `70-desktop` | Idle/DPMS policy, lid suspends on battery and locks on AC (stays awake), in-session lock screen (`xfce4-screensaver`, light-locker disabled, macOS-style unlock dialog), removable drives not auto-mounted (encrypted SD would prompt over the lock screen), Mac-style shortcuts (show-windows/app-launcher keys open rofi; Super+Space opens rofi; Super+Shift+P picks the power profile), 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
+| `60-dotfiles` | Symlinks `.bashrc`/`.bash_aliases`/`.inputrc`/`.profile`/`.gitconfig`/`.tmux.conf`/`.vimrc`/`.face` (lock-screen avatar) and `.config/rofi`, installs `mba-bright`, `kbd-backlight`, `kbd-backlight-idle`, `mba-config`, `mba-volume`, `mba-osd`, `mba-rofi`, `mba-rofi-keys`, `mba-power`, `mba-battery`, `mba-display-wake` into `~/.local/bin` | – |
+| `70-desktop` | Idle/DPMS policy, lid suspends on battery and locks on AC (stays awake), lock screen via `light-locker`/LightDM `slick-greeter` (same UI as cold-boot login; `xfce4-screensaver` disabled; `mba-display-wake` recovers the display after unlock), removable drives not auto-mounted (encrypted SD would prompt over the lock screen), Mac-style shortcuts (show-windows/app-launcher keys open rofi; Super+Space opens rofi; Super+Shift+P picks the power profile), 96 DPI (stock), Firefox VA-API + XInput2 pixel scrolling, clock-based night light, F1/F2/F5/F6/F10–F12 keys with a centred HUD | re-login |
 | `90-verify` | Post-install checks with actionable hints | – |
 
 User settings (step 70) are written through the running session's D-Bus, so

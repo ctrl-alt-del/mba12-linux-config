@@ -44,41 +44,74 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 4
 xfconf_set xfce4-power-manager /xfce4-power-manager/power-button-action uint 1
 
 # --- screen locking --------------------------------------------------------
-# light-locker locks by asking LightDM to switch to a second X server (the
-# greeter on VT8). On this Air that hand-off has repeatedly come back with a
-# black panel while the session kept running: the session X resumes, but the
-# VT switch back leaves the screen dark. xfce4-screensaver locks inside the
-# session, so there is no second X server and no hand-off. xfce4-power-manager
-# detects it and locks through it before suspend; xflock4 (Super+L) uses
-# /general/LockCommand, which points at it below.
-if command -v xfce4-screensaver-command >/dev/null 2>&1; then
-  # Mint autostarts light-locker from /etc/xdg/autostart; hide that entry and
-  # switch off its own suspend/lid locks for the case where something starts
-  # it anyway. It leaves the session on the next logout, hence the hint.
-  install_user_file "$HOME/.config/autostart/light-locker.desktop" 0644 <<'EOF'
+# Use Linux Mint's light-locker (LightDM/slick-greeter) so locking and the
+# cold-boot login window share the same greeter UI. light-locker's VT hand-off
+# has historically left the panel dark after unlock/resume on this Air;
+# mba-display-wake listens for light-locker's unlock signal and wakes the
+# session display as soon as light-locker returns.
+if command -v light-locker-command >/dev/null 2>&1; then
+  # Older revisions hid Mint's system light-locker autostart; remove that
+  # override so /etc/xdg/autostart/light-locker.desktop runs again.
+  if [[ -e "$HOME/.config/autostart/light-locker.desktop" ]]; then
+    if ((DRY_RUN)); then
+      plan "remove obsolete override $HOME/.config/autostart/light-locker.desktop"
+    else
+      rm -f -- "$HOME/.config/autostart/light-locker.desktop"
+      ok "removed: $HOME/.config/autostart/light-locker.desktop"
+      _count change
+    fi
+  else
+    ok "light-locker autostart: system default"
+  fi
+  if gsettings list-keys apps.light-locker >/dev/null 2>&1; then
+    user_apply gsettings set apps.light-locker lock-on-suspend true
+    user_apply gsettings set apps.light-locker lock-on-lid true
+  else
+    info "light-locker GSettings schema not installed; skipping its lock switches"
+  fi
+  xfconf_set xfce4-session /general/LockCommand string 'light-locker-command -l'
+
+  # Keep xfce4-screensaver out of the session so two lockers do not compete.
+  install_user_file "$HOME/.config/autostart/xfce4-screensaver.desktop" 0644 <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Screen Locker
-Comment=Disabled by mba12-linux-config; xfce4-screensaver locks in-session.
+Name=Xfce Screensaver
+Comment=Disabled by mba12-linux-config; light-locker uses the LightDM greeter.
 Hidden=true
 X-GNOME-Autostart-enabled=false
 EOF
-  if gsettings list-schemas 2>/dev/null | grep -qx apps.light-locker; then
-    user_apply gsettings set apps.light-locker lock-on-suspend false
-    user_apply gsettings set apps.light-locker lock-on-lid false
-  else
-    info "light-locker is not installed; nothing to override"
+  # Older revision's supervisor entry is obsolete.
+  if [[ -e "$HOME/.config/autostart/mba12-screensaver.desktop" ]]; then
+    if ((DRY_RUN)); then
+      plan "remove obsolete override $HOME/.config/autostart/mba12-screensaver.desktop"
+    else
+      rm -f -- "$HOME/.config/autostart/mba12-screensaver.desktop"
+      ok "removed: $HOME/.config/autostart/mba12-screensaver.desktop"
+      _count change
+    fi
   fi
-  xfconf_set xfce4-session /general/LockCommand string 'xfce4-screensaver-command -l'
-  # xfce4-power-manager owns DPMS here; keep the screensaver out of the idle
-  # path so the two do not fight over blanking. It still locks on suspend,
-  # on a manual lock and (through xfpm) on lid close.
+  # Keep the screensaver's idle path off in case something launches it by hand.
   xfconf_set xfce4-screensaver /saver/idle-activation/enabled bool false
-  if pgrep -u "$(user_uid)" -x light-locker >/dev/null 2>&1; then
-    warn "light-locker still runs in this session; log out and back in to switch to the in-session lock screen"
+
+  # Recover the display if light-locker's VT switch back leaves it dark.
+  if [[ -x "$MBA_REPO_ROOT/bin/mba-display-wake" ]]; then
+    install_user_file "$HOME/.config/autostart/mba12-display-wake.desktop" 0644 <<EOF
+[Desktop Entry]
+Type=Application
+Name=Display wake after unlock
+Comment=Wake the X display after light-locker unlocks (mba12-linux-config)
+Exec=$HOME/.local/bin/mba-display-wake
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+  else
+    warn "mba-display-wake helper missing from the repo"
+  fi
+  if pgrep -u "$(user_uid)" -f '[x]fce4-screensaver' >/dev/null 2>&1; then
+    warn "xfce4-screensaver still runs in this session; log out and back in to switch to light-locker"
   fi
 else
-  warn "xfce4-screensaver is not installed; keeping light-locker (its greeter lock can go black after resume)"
+  warn "light-locker is not installed; cannot use the LightDM greeter as the lock screen"
 fi
 
 # --- removable drives ------------------------------------------------------

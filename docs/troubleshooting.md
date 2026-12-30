@@ -18,7 +18,7 @@
 | Hibernate fails immediately | swap < RAM | [Hibernate](#hibernate) |
 | Battery runs to 0 and the machine cuts off | critical action was hybrid sleep (swap < RAM) | [Critical battery](power.md#critical-battery) |
 | Lid closed, machine hot, screen stays black after resume | lid-close wakes it from S3 (`LID0`) | [Suspend](#suspend) |
-| Unlock after resume leaves a black screen | greeter-based lock on a second X server | [Suspend](#suspend) |
+| Unlock after resume leaves a black screen | `light-locker` returns from the greeter VT with the panel dark | [Suspend](#suspend) |
 | After resume, an SD-card passphrase prompt appears and clicks do nothing | encrypted media auto-mounted over the lock screen | [Suspend](#suspend) |
 | Wake from suspend needs two presses | USB/PCI wake configuration | [Suspend](#suspend) |
 | Touchpad feel unchanged after install | Xorg defaults need a logout | [Desktop tuning](#desktop-tuning) |
@@ -370,14 +370,31 @@ journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
   `/usr/lib/systemd/system-sleep/mba12-lid-guard`, which re-suspends when the
   lid is still closed a few seconds after such a wake; opening the lid wakes
   it normally. Check `journalctl -t mba12-lid-guard -b`.
-- **Unlocking after a resume leaves the screen black.** The lock screen was
-  `light-locker`, which asks LightDM to switch to the greeter X server on VT8
-  and back; on this Air the return switch has left the panel dark while the
-  session kept running. Step 70 now uses `xfce4-screensaver` (in session, no
-  VT switch), disables light-locker's autostart and points
-  `/general/LockCommand` at the in-session locker. `light-locker` only leaves
-  the session on logout, so log out and back in once after applying. See
-  [desktop.md](desktop.md#screen-locking).
+- **Unlocking after a resume leaves the screen black.** `light-locker` asks
+  LightDM to switch to the `slick-greeter` X server and back; on this Air the
+  return switch has occasionally left the panel dark while the session kept
+  running. Step 70 keeps this UI (so lock/unlock matches the cold-boot login
+  window) and installs `mba-display-wake` as an autostart watcher. It watches
+  logind's session `Unlock` / `Active=true` signals and light-locker's
+  ScreenSaver `ActiveChanged`, then forces the session display back on (`xset
+  dpms force on`, `xset s reset`, `xrandr --auto`, `xrefresh`). Run the same
+  recovery manually if the panel is still dark:
+
+  ```bash
+  mba-display-wake --wake
+  ```
+
+  If that does not wake it, switch to a text console with `Ctrl+Alt+F2` and
+  back to the X session with `Ctrl+Alt+F7`. As a last-resort workaround, turn
+  off lock-before-sleep and lock with Super+L after resume:
+
+  ```bash
+  xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lock-screen-suspend-hibernate -s false
+  gsettings set apps.light-locker lock-on-suspend false
+  ```
+
+  That trades the password prompt on wake for a reliably returning screen.
+  More detail in [desktop.md](desktop.md#screen-locking).
 - **After resume, an encrypted SD card asks for its passphrase and nothing is
   clickable.** The SD reader re-enumerates on resume and `thunar-volman`
   auto-mounted the LUKS partition; its passphrase dialog appeared on top of

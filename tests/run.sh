@@ -57,6 +57,9 @@ fi
 if ! "$ROOT/bin/mba-rofi" --help >/dev/null; then
   bad "bin/mba-rofi --help failed"
 fi
+if ! "$ROOT/bin/mba-display-wake" --help >/dev/null; then
+  bad "bin/mba-display-wake --help failed"
+fi
 
 section "rofi theme"
 if command -v rofi >/dev/null; then
@@ -215,6 +218,38 @@ if [[ -e "$pw/lidac/calls" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
+section "display wake helper"
+wt="$(mktemp -d)"
+mkdir -p "$wt/bin" "$wt/run"
+for cmd in xset xrandr xrefresh logger; do
+  printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$cmd" "$wt" >"$wt/bin/$cmd"
+  chmod +x "$wt/bin/$cmd"
+done
+if ! PATH="$wt/bin:$PATH" XDG_RUNTIME_DIR="$wt/run" "$ROOT/bin/mba-display-wake" --wake; then
+  bad "mba-display-wake --wake failed"
+fi
+grep -q '^xset dpms force on' "$wt/calls" || bad "mba-display-wake did not force DPMS on"
+grep -q '^xrandr --auto' "$wt/calls" || bad "mba-display-wake did not re-apply xrandr"
+rm -f "$wt/calls"
+cat >"$wt/bin/dbus-monitor" <<'EOF'
+#!/bin/sh
+echo "signal time=1 sender=:1.1 path=/org/freedesktop/ScreenSaver; interface=org.freedesktop.ScreenSaver; member=ActiveChanged"
+echo "   boolean false"
+sleep 0.2
+EOF
+chmod +x "$wt/bin/dbus-monitor"
+cat >"$wt/bin/gdbus" <<'EOF'
+#!/bin/sh
+sleep 0.1
+EOF
+chmod +x "$wt/bin/gdbus"
+if ! PATH="$wt/bin:$PATH" XDG_RUNTIME_DIR="$wt/run" MBA_WAKE_DELAY=0 "$ROOT/bin/mba-display-wake"; then
+  bad "mba-display-wake watcher failed"
+fi
+grep -q '^xrandr --auto' "$wt/calls" || bad "mba-display-wake watcher did not wake on unlock"
+rm -rf -- "$wt"
+
+# ---------------------------------------------------------------------------
 section "installer dry run"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi; if [[ -n "$pw" ]]; then rm -rf -- "$pw"; fi' EXIT INT TERM
@@ -222,10 +257,10 @@ trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi; if [[ -n "$
 mkdir -p "$tmp/home" "$tmp/bin"
 printf '#!/bin/sh\necho "sudo was called during a dry run" >&2\nexit 99\n' >"$tmp/bin/sudo"
 chmod +x "$tmp/bin/sudo"
-# Pretend the in-session locker is installed so step 70 takes its lock-screen
-# branch; this box does not have xfce4-screensaver yet.
-printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/xfce4-screensaver-command"
-chmod +x "$tmp/bin/xfce4-screensaver-command"
+# Pretend the LightDM locker command is installed so step 70 takes its
+# light-locker branch even on a CI box without light-locker.
+printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/light-locker-command"
+chmod +x "$tmp/bin/light-locker-command"
 
 if ! PATH="$tmp/bin:$PATH" HOME="$tmp/home" \
   bash "$ROOT/install.sh" --dry-run >"$tmp/plan.log" 2>&1; then
@@ -252,8 +287,14 @@ fi
 if ! grep -q 'mba12-lid-ac' "$tmp/plan.log"; then
   bad "dry run does not install the AC-unplug lid helper"
 fi
-if ! grep -q 'light-locker.desktop' "$tmp/plan.log"; then
-  bad "dry run does not override the light-locker autostart"
+if ! grep -q 'xfce4-screensaver.desktop' "$tmp/plan.log"; then
+  bad "dry run does not disable the stock xfce4-screensaver autostart"
+fi
+if ! grep -q 'mba12-display-wake.desktop' "$tmp/plan.log"; then
+  bad "dry run does not install the display-wake autostart"
+fi
+if ! grep -Eq 'LockCommand = light-locker-command -l|unchanged: xfce4-session /general/LockCommand' "$tmp/plan.log"; then
+  bad "dry run does not point LockCommand at light-locker"
 fi
 
 if [[ -n "$(find "$tmp/home" -mindepth 1 -print -quit)" ]]; then
@@ -305,32 +346,9 @@ done
 [[ -x "$home2/.local/bin/mba-rofi-keys" ]] || bad "helper not installed: mba-rofi-keys"
 [[ -x "$home2/.local/bin/mba-power" ]] || bad "helper not installed: mba-power"
 [[ -x "$home2/.local/bin/mba-battery" ]] || bad "helper not installed: mba-battery"
+[[ -x "$home2/.local/bin/mba-display-wake" ]] || bad "helper not installed: mba-display-wake"
 [[ -L "$home2/.config/rofi/config.rasi" ]] || bad "missing symlink: .config/rofi/config.rasi"
 [[ -L "$home2/.config/rofi/macos.rasi" ]] || bad "missing symlink: .config/rofi/macos.rasi"
-[[ -L "$home2/.config/gtk-3.0/gtk.css" ]] || bad "missing symlink: .config/gtk-3.0/gtk.css"
-
-# The lock-screen skin is plain GTK CSS. Parse it when the GTK Python bindings
-# are present (the CI runner has no python3-gi, so it is skipped there).
-if python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then
-  if ! python3 - "$ROOT/dotfiles/.config/gtk-3.0/gtk.css" <<'PY'
-import sys
-
-import gi
-
-gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk
-
-errors = []
-provider = Gtk.CssProvider()
-provider.connect("parsing-error", lambda p, section, error: errors.append(error.message))
-provider.load_from_path(sys.argv[1])
-if errors:
-    sys.exit("; ".join(errors))
-PY
-  then
-    bad "lock-screen gtk.css does not parse"
-  fi
-fi
 
 # The fallback avatar must stay a circular, transparent-cornered SVG: the
 # dialog crops a circle out of it, so a square canvas would show corners.

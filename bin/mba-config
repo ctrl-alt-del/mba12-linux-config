@@ -74,10 +74,15 @@ status() {
   else
     warn_line "critical battery: xfpm '${critical:-unset}', UPower needs CriticalPowerAction=PowerOff"
   fi
-  if command -v xfce4-screensaver-command >/dev/null 2>&1; then
-    ok_line "lock screen: xfce4-screensaver (in-session)"
+  if command -v light-locker-command >/dev/null 2>&1; then
+    ok_line "lock screen: light-locker (LightDM greeter)"
   else
-    warn_line "lock screen: light-locker (greeter lock can go black after resume)"
+    warn_line "lock screen: light-locker missing (slick-greeter lock unavailable)"
+  fi
+  if command -v mba-display-wake >/dev/null 2>&1; then
+    ok_line "display wake helper installed"
+  else
+    warn_line "display wake helper missing (run --only dotfiles,desktop)"
   fi
   full="$(cat /sys/class/power_supply/BAT0/charge_full 2>/dev/null || true)"
   design="$(cat /sys/class/power_supply/BAT0/charge_full_design 2>/dev/null || true)"
