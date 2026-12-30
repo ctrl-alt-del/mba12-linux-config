@@ -2,8 +2,9 @@
 # mba-rofi - launch rofi in the mode used by the Mac-style keys.
 #
 #   mba-rofi windows   F3: switch between open windows
-#   mba-rofi apps      F4 / Super+Space: application launcher
+#   mba-rofi apps      F4: application launcher
 #   mba-rofi run       Super+R: run a command
+#   mba-rofi all       Super+Space: combined apps, commands and windows search
 #
 # All modes use the same top-right Spotlight-style panel (macos.rasi). The
 # theme lives next to the config in ~/.config/rofi; keeping the wrapper here
@@ -14,11 +15,12 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: mba-rofi [windows|apps|run]
+Usage: mba-rofi [windows|apps|run|all]
 
   windows   show open windows (rofi window mode)
   apps      show the application launcher (rofi drun mode)
   run       show the command runner (rofi run mode)
+  all       combined search across applications, commands and windows
 USAGE
 }
 
@@ -26,6 +28,7 @@ case "${1:-apps}" in
   windows|window) show=window watch_mode=window ;;
   apps|drun|launcher) show=drun watch_mode=drun ;;
   run) show=run watch_mode=run ;;
+  all|search) show=combi watch_mode=run ;;
   -h|--help) usage; exit 0 ;;
   *)
     usage >&2
@@ -41,6 +44,9 @@ fi
 
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
 args=(-show "$show" -modes "$show")
+if [[ "$show" == combi ]]; then
+  args+=(-combi-modes "drun,run,window")
+fi
 [[ -f "$config_dir/config.rasi" ]] && args+=(-config "$config_dir/config.rasi")
 [[ -f "$config_dir/macos.rasi" ]] && args+=(-theme "$config_dir/macos.rasi")
 

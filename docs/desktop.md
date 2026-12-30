@@ -232,7 +232,7 @@ the existing `Super+E/P/R` bindings:
 
 | Keys | Action |
 | --- | --- |
-| `Super+Space` | rofi application launcher (top-right) |
+| `Super+Space` | rofi combined search: apps + commands + windows (top-right) |
 | `Super+Tab` | rofi window switcher (top-right); `Alt+Tab` stays XFWM's native cycle |
 | Show windows key | rofi window switcher (top-right) |
 | App launcher key | rofi application launcher (top-right) |
@@ -300,10 +300,11 @@ symlinks the configuration:
 
 `XF86LaunchA` (the top-row show-windows key) runs `mba-rofi windows`,
 `XF86LaunchB` (the app-launcher key) runs `mba-rofi apps`, `Super+Space`
-runs `mba-rofi apps`, `Super+R` runs `mba-rofi run`, and `Super+Tab` runs
-`mba-rofi windows` (the xfwm4 default binding for that key is disabled with
-an empty custom value, leaving `Alt+Tab` on the native cycle). Every mode uses
-the same top-right Spotlight-style panel (`macos.rasi`).
+runs `mba-rofi all` (rofi `combi` across `drun`, `run` and `window`),
+`Super+R` runs `mba-rofi run`, and `Super+Tab` runs `mba-rofi windows` (the
+xfwm4 default binding for that key is disabled with an empty custom value,
+leaving `Alt+Tab` on the native cycle). Every mode uses the same top-right
+Spotlight-style panel (`macos.rasi`).
 
 The application launcher uses rofi's built-in `drun` mode. Matching is
 restricted to `name`, `generic`, and `exec` (`drun-match-fields`), not rofi's
@@ -339,9 +340,12 @@ physical keys are remapped, update `KEY_WINDOWS`/`KEY_APPS` in
 
 The panel deliberately has no blurred backdrop: Xfce's compositor does not
 provide the macOS material blur, so it uses a translucent dark surface. To
-revert, remove the `XF86LaunchA`/`XF86LaunchB`/`Super+Space`/`Super+R` custom
-entries, remove the `/commands/custom/Super_L` override, and delete the
-`~/.config/rofi` symlinks; then restart xfsettingsd.
+revert the `Super+Space` combined search alone, set
+`/commands/custom/<Super>space` back to `$HOME/.local/bin/mba-rofi apps`. To
+remove the launcher entirely, remove the
+`XF86LaunchA`/`XF86LaunchB`/`Super+Space`/`Super+R` custom entries, remove the
+`/commands/custom/Super_L` override, and delete the `~/.config/rofi` symlinks;
+then restart xfsettingsd.
 
 ## Clipboard history
 

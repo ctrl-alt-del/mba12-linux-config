@@ -54,8 +54,8 @@ fi
 if ! "$ROOT/bin/mba-volume" --help >/dev/null; then
   bad "bin/mba-volume --help failed"
 fi
-if ! "$ROOT/bin/mba-rofi" --help >/dev/null; then
-  bad "bin/mba-rofi --help failed"
+if ! "$ROOT/bin/mba-rofi" --help | grep -q 'all'; then
+  bad "bin/mba-rofi --help does not mention the combined search mode"
 fi
 if ! "$ROOT/bin/mba-display-wake" --help >/dev/null; then
   bad "bin/mba-display-wake --help failed"
@@ -370,6 +370,9 @@ if ! grep -Eq 'LockCommand = light-locker-command -l|unchanged: xfce4-session /g
 fi
 if ! grep -Eq 'xfconf: xfce4-keyboard-shortcuts /commands/custom/<Super>Tab =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super>Tab' "$tmp/plan.log"; then
   bad "dry run does not configure Super+Tab"
+fi
+if ! grep -Eq 'xfconf: xfce4-keyboard-shortcuts /commands/custom/<Super>space =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super>space' "$tmp/plan.log"; then
+  bad "dry run does not configure Super+Space"
 fi
 if ! grep -Eq 'xfconf: xfwm4 /general/button_layout =|unchanged: xfwm4 /general/button_layout' "$tmp/plan.log"; then
   bad "dry run does not configure the window button layout"

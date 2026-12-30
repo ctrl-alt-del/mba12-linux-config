@@ -255,7 +255,7 @@ fi
 if [[ -x "$HOME/.local/bin/mba-rofi" ]]; then
   keybind '/commands/custom/XF86LaunchA'    "$HOME/.local/bin/mba-rofi windows"
   keybind '/commands/custom/XF86LaunchB'    "$HOME/.local/bin/mba-rofi apps"
-  keybind '/commands/custom/<Super>space'   "$HOME/.local/bin/mba-rofi apps"
+  keybind '/commands/custom/<Super>space'   "$HOME/.local/bin/mba-rofi all"
   keybind '/commands/custom/<Super>r'       "$HOME/.local/bin/mba-rofi run"
   # macOS Cmd+Tab: use the same rofi window switcher as the show-windows key.
   # The system default binds <Super>Tab to xfwm4's switch_window_key, so clear

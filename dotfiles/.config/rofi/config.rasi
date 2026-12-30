@@ -1,8 +1,8 @@
 /* rofi launcher used by mba12-linux-config.
  *
- * The show-windows key opens window mode, the app-launcher key and
- * Super+Space open the application launcher, and Super+R opens the
- * command runner. The app launcher uses rofi's built-in drun mode.
+ * The show-windows key opens window mode, the app-launcher key opens the
+ * application launcher, Super+Space opens the combined search (apps, commands
+ * and windows), and Super+R opens the command runner.
  * Every mode uses the top-right macos.rasi panel; bin/mba-rofi passes it
  * explicitly so this config also works on a fresh account.
  */
@@ -16,6 +16,7 @@ configuration {
     display-drun: "Search";
     display-window: "Windows";
     display-run: "Run";
+    display-combi: "Search";
 
     drun-display-format: "{name}";
     window-format: "{t}";

@@ -156,7 +156,7 @@ check "rofi top-right theme installed" '[[ -f "$HOME/.config/rofi/macos.rasi" ]]
 check "Login Window uses GUI polkit agent" '[[ -f "$HOME/.local/share/applications/lightdm-settings.desktop" ]] && grep -q -- "--disable-internal-agent" "$HOME/.local/share/applications/lightdm-settings.desktop"'
 check "show-windows key opens rofi window switcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86LaunchA" 2>/dev/null)" == *"/mba-rofi windows" ]]'
 check "app-launcher key opens rofi application launcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86LaunchB" 2>/dev/null)" == *"/mba-rofi apps" ]]'
-check "Super+Space opens rofi application launcher" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>space" 2>/dev/null)" == *"/mba-rofi apps" ]]'
+check "Super+Space opens rofi combined search" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>space" 2>/dev/null)" == *"/mba-rofi all" ]]'
 check "Super+R opens rofi command runner" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>r" 2>/dev/null)" == *"/mba-rofi run" ]]'
 check "window buttons use macOS-style left layout" '[[ "$(as_user xfconf-query -c xfwm4 -p /general/button_layout 2>/dev/null)" == "CHM|O" ]]'
 check "window buttons use macOS-style colored theme" '[[ "$(as_user xfconf-query -c xfwm4 -p /general/theme 2>/dev/null)" == "Mint-Y-Aqua-Mac" && -f "$HOME/.themes/Mint-Y-Aqua-Mac/xfwm4/close-active.png" ]]'
