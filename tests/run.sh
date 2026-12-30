@@ -374,6 +374,9 @@ fi
 if ! grep -q 'Mint-Y-Aqua-Mac' "$tmp/plan.log"; then
   bad "dry run does not configure the macOS-style window button theme"
 fi
+if ! grep -Eq 'xfce4-power-manager /xfce4-power-manager/show-panel-label =|unchanged: xfce4-power-manager /xfce4-power-manager/show-panel-label' "$tmp/plan.log"; then
+  bad "dry run does not configure the panel battery label"
+fi
 
 if [[ -n "$(find "$tmp/home" -mindepth 1 \
   ! -path "$tmp/home/.local" \

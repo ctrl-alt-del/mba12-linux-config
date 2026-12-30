@@ -38,6 +38,11 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/lock-screen-suspend-hibernat
 # 2 hibernate, 3 ask, 4 shutdown. 5 % mirrors UPower's backstop in step 50.
 xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-level uint 5
 xfconf_set xfce4-power-manager /xfce4-power-manager/critical-power-action uint 4
+# Panel battery label: 0 none, 1 percentage, 2 remaining time,
+# 3 percentage and remaining time. XFCE hides the label by design while the
+# battery reports Fully charged / AC-adapter; on battery it shows e.g.
+# "77% - 3h 20m".
+xfconf_set xfce4-power-manager /xfce4-power-manager/show-panel-label int 3
 # A short power-button press should sleep/wake, not shut the machine down.
 # Xfce's default (3) is shutdown; it takes the handle-power-key inhibitor so
 # logind never gets the chance to act while the desktop is running.

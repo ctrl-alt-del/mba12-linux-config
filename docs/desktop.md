@@ -14,6 +14,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Idle | Suspend after inactivity, AC | never |
 | Lid | On battery / on AC | suspend / lock screen (keep running) |
 | Critical battery | Action | shut down (hibernate is unavailable) |
+| Panel battery label | Percentage + remaining time | shown on battery/discharging; hidden by XFCE when full/AC |
 | Power profile | `mba-power` picker | `auto` at install, `Super+Shift+P` |
 | Battery care | 80 % charge notification | once per AC plug-in |
 | Lock screen | `light-locker` → LightDM `slick-greeter` | same UI as cold-boot login; `mba-display-wake` recovers the display |
