@@ -230,6 +230,7 @@ the existing `Super+E/P/R` bindings:
 | Keys | Action |
 | --- | --- |
 | `Super+Space` | rofi application launcher (top-right) |
+| `Super+Tab` | rofi window switcher (top-right); `Alt+Tab` stays XFWM's native cycle |
 | Show windows key | rofi window switcher (top-right) |
 | App launcher key | rofi application launcher (top-right) |
 | `Super+R` | rofi command runner |
@@ -273,8 +274,10 @@ symlinks the configuration:
 
 `XF86LaunchA` (the top-row show-windows key) runs `mba-rofi windows`,
 `XF86LaunchB` (the app-launcher key) runs `mba-rofi apps`, `Super+Space`
-runs `mba-rofi apps`, and `Super+R` runs `mba-rofi run`. Every mode uses the
-same top-right Spotlight-style panel (`macos.rasi`).
+runs `mba-rofi apps`, `Super+R` runs `mba-rofi run`, and `Super+Tab` runs
+`mba-rofi windows` (the xfwm4 default binding for that key is disabled with
+an empty custom value, leaving `Alt+Tab` on the native cycle). Every mode uses
+the same top-right Spotlight-style panel (`macos.rasi`).
 
 The application launcher uses rofi's built-in `drun` mode. Matching is
 restricted to `name`, `generic`, and `exec` (`drun-match-fields`), not rofi's

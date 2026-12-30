@@ -126,6 +126,37 @@ xfconf_set thunar-volman /automount-drives/enabled bool false
 # --- Mac-style shortcuts ---------------------------------------------------
 keybind() { xfconf_set xfce4-keyboard-shortcuts "$1" string "$2"; }
 
+# unbind PROP - disable an xfwm4 shortcut with an explicit empty custom value.
+# Removing the custom key would fall back to the read-only default, so the
+# empty string override is what lets xfsettingsd own the key instead.
+unbind() {
+  local prop="$1" current
+  if as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" >/dev/null 2>&1; then
+    current="$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" 2>/dev/null || true)"
+    if [[ -z "$current" ]]; then
+      ok "disabled: xfce4-keyboard-shortcuts $prop"
+      return 0
+    fi
+    if ((DRY_RUN)); then
+      plan "xfconf: xfce4-keyboard-shortcuts $prop = (disabled)"
+      return 0
+    fi
+    as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" -s ''
+  else
+    if ! user_session_bus; then
+      warn "no active session for '$MBA_TARGET_USER'; re-run after login: xfce4-keyboard-shortcuts $prop"
+      return 0
+    fi
+    if ((DRY_RUN)); then
+      plan "xfconf: xfce4-keyboard-shortcuts $prop = (disabled)"
+      return 0
+    fi
+    as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" -n -t string -s ''
+  fi
+  ok "disabled: xfce4-keyboard-shortcuts $prop"
+  _count change
+}
+
 # Command is Super (Mac layout preserved). Super+Space is wired with the
 # rofi block below so a dotfiles-only run keeps the old appfinder fallback.
 keybind '/commands/custom/<Super>Return'  'x-terminal-emulator'
@@ -159,6 +190,12 @@ if [[ -x "$HOME/.local/bin/mba-rofi" ]]; then
   keybind '/commands/custom/XF86LaunchB'    "$HOME/.local/bin/mba-rofi apps"
   keybind '/commands/custom/<Super>space'   "$HOME/.local/bin/mba-rofi apps"
   keybind '/commands/custom/<Super>r'       "$HOME/.local/bin/mba-rofi run"
+  # macOS Cmd+Tab: use the same rofi window switcher as the show-windows key.
+  # The system default binds <Super>Tab to xfwm4's switch_window_key, so clear
+  # that custom action before xfsettingsd owns the command shortcut. Alt+Tab
+  # remains xfwm4's native cycle_windows_key.
+  keybind '/commands/custom/<Super>Tab'     "$HOME/.local/bin/mba-rofi windows"
+  unbind '/xfwm4/custom/<Super>Tab'
   keybind '/commands/custom/Super_L'        '/bin/true'
   # Remove entries left by older revisions: plain F3/F4 hijacked the Fn
   # combinations, and XF86Tools/XF86Launch5 were the wrong F13/F14 aliases.

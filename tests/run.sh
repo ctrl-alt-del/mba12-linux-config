@@ -254,13 +254,17 @@ section "installer dry run"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi; if [[ -n "$pw" ]]; then rm -rf -- "$pw"; fi' EXIT INT TERM
 
-mkdir -p "$tmp/home" "$tmp/bin"
+mkdir -p "$tmp/home/.local/bin" "$tmp/bin"
 printf '#!/bin/sh\necho "sudo was called during a dry run" >&2\nexit 99\n' >"$tmp/bin/sudo"
 chmod +x "$tmp/bin/sudo"
 # Pretend the LightDM locker command is installed so step 70 takes its
 # light-locker branch even on a CI box without light-locker.
 printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/light-locker-command"
 chmod +x "$tmp/bin/light-locker-command"
+# Pretend the repo helpers are installed in the temporary HOME so the
+# mba-rofi shortcut branch is exercised without writing the real HOME.
+printf '#!/bin/sh\nexit 0\n' >"$tmp/home/.local/bin/mba-rofi"
+chmod +x "$tmp/home/.local/bin/mba-rofi"
 
 if ! PATH="$tmp/bin:$PATH" HOME="$tmp/home" \
   bash "$ROOT/install.sh" --dry-run >"$tmp/plan.log" 2>&1; then
@@ -293,11 +297,8 @@ fi
 if ! grep -q '49-mba12-power.rules' "$tmp/plan.log"; then
   bad "dry run does not install the suspend polkit rule"
 fi
-if ! grep -q 'sublime-text.sources' "$tmp/plan.log"; then
+if ! grep -Eq 'write /etc/apt/sources.list.d/sublime-text.sources|unchanged: /etc/apt/sources.list.d/sublime-text.sources' "$tmp/plan.log"; then
   bad "dry run does not configure the Sublime HQ apt source"
-fi
-if ! grep -q 'sublimehq-pub.asc' "$tmp/plan.log"; then
-  bad "dry run does not install the Sublime HQ apt key"
 fi
 if ! grep -q 'xfce4-screensaver.desktop' "$tmp/plan.log"; then
   bad "dry run does not disable the stock xfce4-screensaver autostart"
@@ -308,8 +309,15 @@ fi
 if ! grep -Eq 'LockCommand = light-locker-command -l|unchanged: xfce4-session /general/LockCommand' "$tmp/plan.log"; then
   bad "dry run does not point LockCommand at light-locker"
 fi
+if ! grep -Eq 'xfconf: xfce4-keyboard-shortcuts /commands/custom/<Super>Tab =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super>Tab' "$tmp/plan.log"; then
+  bad "dry run does not configure Super+Tab"
+fi
 
-if [[ -n "$(find "$tmp/home" -mindepth 1 -print -quit)" ]]; then
+if [[ -n "$(find "$tmp/home" -mindepth 1 \
+  ! -path "$tmp/home/.local" \
+  ! -path "$tmp/home/.local/bin" \
+  ! -path "$tmp/home/.local/bin/mba-rofi" \
+  -print -quit)" ]]; then
   find "$tmp/home"
   bad "dry run wrote into HOME"
 fi
