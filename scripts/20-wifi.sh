@@ -24,7 +24,7 @@ if [[ -z "$driver" ]]; then
   fi
 elif [[ "$driver" == "wl" ]]; then
   ok "active driver: wl (broadcom-sta)"
-  if dkms status 2>/dev/null | grep -qi broadcom; then
+  if dkms status 2>/dev/null | grep -i broadcom >/dev/null; then
     info "$(dkms status 2>/dev/null | grep -i broadcom | head -n1)"
   fi
 elif [[ "$driver" == "brcmsmac" || "$driver" == "b43" || "$driver" == "bcma" ]]; then
@@ -78,7 +78,7 @@ EOF
 fi
 
 if have rfkill; then
-  if rfkill list wifi 2>/dev/null | grep -q 'Soft blocked: yes'; then
+  if rfkill list wifi 2>/dev/null | grep 'Soft blocked: yes' >/dev/null; then
     warn "Wi-Fi is soft-blocked; run: rfkill unblock wifi"
   else
     ok "Wi-Fi is not rfkill-blocked"

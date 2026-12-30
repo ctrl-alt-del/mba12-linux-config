@@ -18,8 +18,8 @@ The XFCE menu asks logind to suspend through polkit. After unlocking from the
 lock screen the session can briefly look inactive and pop an “Authentication
 is required to suspend” dialog. Step 50 installs
 `/etc/polkit-1/rules.d/49-mba12-power.rules`, which allows the local desktop
-user to suspend without a password; other privileged actions keep their normal
-authentication.
+user to suspend and lets `xfce4-power-manager` adjust the backlight without a
+password; other privileged actions keep their normal authentication.
 
 ## Power button
 
@@ -84,8 +84,8 @@ shut: xfce4-power-manager only looks at the action when the lid moves. A udev
 rule (`config/udev/rules.d/99-mba12-lid-ac.rules`) starts
 `mba12-lid-ac.service` on AC removal; the helper reads `LID0` and suspends
 when the lid is closed, the same end state as closing the lid on battery.
-Because `LID0` wake is disabled (below), wake the machine with the keyboard,
-trackpad or power button after opening the lid.
+Opening the lid resumed the machine in testing; the keyboard, trackpad and
+power button also wake it.
 
 `/etc/systemd/logind.conf.d/10-mba12-lid.conf` repeats the policy for logind
 (`HandleLidSwitch=suspend` on battery, `HandleLidSwitchExternalPower=ignore`
@@ -115,12 +115,19 @@ systemctl status mba12-lid-wake.service
 `LID0` is only a wake source; the lid switch itself keeps working, so
 `xfce4-power-manager` still suspends on battery lid close, locks on AC lid
 close, and `mba12-lid-ac` still suspends when the charger is removed with the
-lid shut. The trade-off is that opening the lid no longer wakes the machine
-automatically; press a key, use the trackpad or press the power button.
+lid shut. In testing, opening the lid still resumed the machine; the keyboard,
+trackpad and power button wake work as well.
 
 `/usr/lib/systemd/system-sleep/mba12-lid-guard` stays installed as a fallback
 in case `LID0` wake is re-enabled manually: after a resume it re-suspends
 when the lid is still closed, at most six times per 10 minutes.
+
+While the machine is awake, reading the battery attributes (`BAT0/capacity`,
+`BAT0/status`, battery temperature via `thermal_zone0`) triggers a burst of
+about 126–329 EC GPE interrupts (`/sys/firmware/acpi/interrupts/gpe17`). This
+is the firmware/EC query path on this Air and is harmless; it is only a minor
+polling overhead. `ec_no_wakeup=Y` keeps those GPEs from waking the system out
+of S3, so it does not affect suspend.
 
 ## Power profiles
 

@@ -106,6 +106,8 @@ System files installed by this repo (remove to uninstall):
 /etc/udev/rules.d/99-mba12-backlight.rules
 /usr/lib/systemd/system-sleep/mba12-backlight
 /usr/lib/systemd/system-sleep/mba12-lid-guard
+/etc/systemd/system/mba12-lid-wake.service
+/etc/polkit-1/rules.d/49-mba12-power.rules
 /usr/local/libexec/mba12-lid-ac
 /etc/systemd/system/mba12-lid-ac.service
 /etc/udev/rules.d/99-mba12-lid-ac.rules

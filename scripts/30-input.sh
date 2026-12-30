@@ -37,7 +37,7 @@ if [[ "$(cat "$conf" 2>/dev/null || true)" != "$desired" ]]; then
 fi
 initrd="/boot/initrd.img-$(uname -r)"
 if ((!need_initramfs)) && have lsinitramfs && [[ -r "$initrd" ]] &&
-  ! lsinitramfs "$initrd" 2>/dev/null | grep -q 'mba12-hid-apple'; then
+  ! lsinitramfs "$initrd" 2>/dev/null | grep 'mba12-hid-apple' >/dev/null; then
   need_initramfs=1
 fi
 if ((need_initramfs)); then
@@ -63,7 +63,7 @@ else
   fi
 fi
 
-if lsmod | grep -q '^bcm5974'; then
+if lsmod | grep '^bcm5974' >/dev/null; then
   ok "trackpad driver bcm5974 is loaded (Apple Internal Keyboard / Trackpad)"
 else
   warn "bcm5974 not loaded; trackpad may fall back to generic HID handling"

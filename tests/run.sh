@@ -290,6 +290,9 @@ fi
 if ! grep -q 'mba12-lid-ac' "$tmp/plan.log"; then
   bad "dry run does not install the AC-unplug lid helper"
 fi
+if ! grep -q '49-mba12-power.rules' "$tmp/plan.log"; then
+  bad "dry run does not install the suspend polkit rule"
+fi
 if ! grep -q 'xfce4-screensaver.desktop' "$tmp/plan.log"; then
   bad "dry run does not disable the stock xfce4-screensaver autostart"
 fi

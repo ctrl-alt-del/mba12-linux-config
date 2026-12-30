@@ -103,7 +103,7 @@ as_root() {
 }
 
 pkg_installed() {
-  dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'
+  dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep 'install ok installed' >/dev/null
 }
 
 # backup_file PATH - copy PATH into the run's backup tree (apply mode only).

@@ -17,7 +17,9 @@
 | Bluetooth device not pairing | adapter rfkill or service | [Bluetooth](#bluetooth) |
 | Hibernate fails immediately | swap < RAM | [Hibernate](#hibernate) |
 | Battery runs to 0 and the machine cuts off | critical action was hybrid sleep (swap < RAM) | [Critical battery](power.md#critical-battery) |
-| Lid closed, machine hot, screen stays black after resume | lid-close wakes it from S3 (`LID0`) | [Suspend](#suspend) |
+| Suspend wakes itself after a few seconds, even on battery | `LID0`/EC GPE wake source | [Suspend](#suspend) |
+| Suspending from the XFCE menu asks for a password | polkit treats the session as briefly inactive after unlock | [Suspend](#suspend) |
+| Lid closed, machine hot, screen stays black after resume | old `LID0` lid-close wake path (fallback guard installed) | [Suspend](#suspend) |
 | Unlock after resume leaves a black screen | `light-locker` returns from the greeter VT with the panel dark | [Suspend](#suspend) |
 | After resume, an SD-card passphrase prompt appears and clicks do nothing | encrypted media auto-mounted over the lock screen | [Suspend](#suspend) |
 | Wake from suspend needs two presses | USB/PCI wake configuration | [Suspend](#suspend) |
@@ -363,13 +365,33 @@ cat /sys/power/mem_sleep            # expect s2idle [deep]
 journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
 ```
 
-- **Closing the lid while the machine is asleep wakes it, and the panel stays
-  dark.** On this Air the `LID0` GPE fires on the lid-close edge. The system
-  resumes with the lid shut and the display never comes back — this is the
-  "screen stays black after resume" failure. Step 50 installs
-  `/usr/lib/systemd/system-sleep/mba12-lid-guard`, which re-suspends when the
-  lid is still closed a few seconds after such a wake; opening the lid wakes
-  it normally. Check `journalctl -t mba12-lid-guard -b`.
+- **Suspend wakes itself after a few seconds, even with the lid open and on
+  battery.** On this Air `LID0` and the ACPI EC GPE family can wake the
+  machine shortly after a manual suspend. Step 50 installs and enables
+  `mba12-lid-wake.service`, which disables `LID0` as a wake source and sets
+  `ec_no_wakeup=Y` at boot. Verify:
+
+  ```bash
+  grep LID0 /proc/acpi/wakeup                  # LID0 ... *disabled
+  cat /sys/module/acpi/parameters/ec_no_wakeup # Y
+  systemctl status mba12-lid-wake.service
+  ```
+
+  Opening the lid still resumed the machine in testing; the keyboard,
+  trackpad and power button also wake it. `/usr/lib/systemd/system-sleep/mba12-lid-guard`
+  stays installed as a fallback if `LID0` wake is re-enabled manually: it
+  re-suspends when the lid is still closed a few seconds after such a wake.
+- **Closing the lid while already asleep used to wake the machine and leave
+  the panel dark.** That was the old `LID0` lid-close wake path and is fixed
+  by the same service. Check `journalctl -t mba12-lid-guard -b` if the guard
+  had to intervene.
+- **Choosing Suspend from the XFCE menu asks for authentication.** The menu
+  goes through logind/polkit; right after unlocking, the session can briefly
+  look inactive. Step 50 installs
+  `/etc/polkit-1/rules.d/49-mba12-power.rules`, which lets the local desktop
+  user suspend and lets `xfce4-power-manager` adjust the backlight without a
+  prompt. Verify with the `suspend is authorized without authentication`
+  check in `90-verify.sh`.
 - **Unlocking after a resume leaves the screen black.** `light-locker` asks
   LightDM to switch to the `slick-greeter` X server and back; on this Air the
   return switch has occasionally left the panel dark while the session kept
@@ -406,9 +428,11 @@ journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
   Ctrl+Alt+F7 instead of rebooting.
 - If the machine wakes immediately with the lid **open**, a USB device is
   armed for wakeup: `grep . /sys/bus/usb/devices/*/power/wakeup`.
-- If the guard is not enough, disable the lid as a wake source and wake with
-  the keyboard instead: `echo LID0 | sudo tee /proc/acpi/wakeup` (temporary;
-  see [power.md](power.md) for the persistent unit).
+- Reading battery attributes (`BAT0/capacity`, `BAT0/status`, battery
+  temperature via `thermal_zone0`) while awake triggers a burst of about
+  126–329 EC GPE interrupts on `/sys/firmware/acpi/interrupts/gpe17`. This is
+  the battery query path through this Air's embedded controller, not a fault;
+  `ec_no_wakeup=Y` keeps it from waking S3. See [power.md](power.md).
 - If a key press is required twice, the first press is consumed by the
   embedded controller; this is a hardware quirk, not a configuration error.
 - After resume, Wi-Fi may take a few seconds to reassociate; `nmcli` shows it.

@@ -48,8 +48,8 @@ fi
 
 # --- input -----------------------------------------------------------------
 check "hid_apple fnmode matches config" '[[ -f /etc/modprobe.d/mba12-hid-apple.conf ]] && [[ "$(cat /sys/module/hid_apple/parameters/fnmode 2>/dev/null)" == "$(sed -n "s/^options hid_apple fnmode=//p" /etc/modprobe.d/mba12-hid-apple.conf)" ]]'
-check "fnmode option is inside the initramfs" 'have lsinitramfs && lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null | grep -q mba12-hid-apple'
-check "trackpad driver bcm5974 loaded" 'lsmod | grep -q "^bcm5974"'
+check "fnmode option is inside the initramfs" 'have lsinitramfs && lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null | grep "mba12-hid-apple" >/dev/null'
+check "trackpad driver bcm5974 loaded" 'lsmod | grep "^bcm5974" >/dev/null'
 check "audio codec is CS4206" 'grep -q "Cirrus Logic CS4206" /proc/asound/card0/codec#0 2>/dev/null'
 
 # --- volume keys and HUD ---------------------------------------------------
@@ -104,7 +104,7 @@ check "AC-unplug udev rule installed" '[[ -f /etc/udev/rules.d/99-mba12-lid-ac.r
 check "logind lid fallback installed" '[[ -f /etc/systemd/logind.conf.d/10-mba12-lid.conf ]]'
 check "short power press suspends instead of shutting down" '[[ "$(as_user xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/power-button-action 2>/dev/null)" == "1" ]]'
 check "logind power-key fallback is present in the repo config" 'grep -q "^HandlePowerKey=suspend" "$MBA_REPO_ROOT/config/logind.conf.d/10-mba12-lid.conf"'
-check "suspend does not prompt for authentication" 'grep -q "org.freedesktop.login1.suspend" /etc/polkit-1/rules.d/49-mba12-power.rules'
+check "suspend is authorized without authentication" 'pid="$(pgrep -u "$MBA_TARGET_USER" -f "^xfce4-power-manager([[:space:]]|$)" | head -n1)"; [[ -n "$pid" ]] && pkcheck --action-id org.freedesktop.login1.suspend --process "$pid" >/dev/null 2>&1'
 check "power-profile helper installed" '[[ -x /usr/local/libexec/mba12-power ]]'
 check "power-profile service enabled" 'systemctl is-enabled --quiet mba12-power.service'
 check "power profile state file is set" '[[ -s /etc/mba12/power-profile ]]'

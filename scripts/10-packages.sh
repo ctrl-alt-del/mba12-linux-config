@@ -46,7 +46,7 @@ fi
 # Drop packages apt cannot resolve (e.g. mbpfan is not in every mirror).
 available=()
 for p in "${missing[@]}"; do
-  if apt-cache policy "$p" 2>/dev/null | grep -q 'Candidate: (none)'; then
+  if apt-cache policy "$p" 2>/dev/null | grep 'Candidate: (none)' >/dev/null; then
     warn "package not available in configured mirrors, skipping: $p"
   else
     available+=("$p")

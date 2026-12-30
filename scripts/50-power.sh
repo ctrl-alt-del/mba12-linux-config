@@ -102,14 +102,17 @@ fi
 # Suspending from the XFCE menu goes through logind/polkit. The stock policy
 # already allows an active local session, but right after unlocking the
 # session can briefly be considered inactive and the menu pops a password
-# dialog. Allow the local desktop user to suspend without one; all other
-# privileged actions keep their normal authentication.
+# dialog. Allow the local desktop user to suspend without one, and to let
+# xfce4-power-manager restore the backlight through its helper without a
+# transient "Not authorized" failure. All other privileged actions keep their
+# normal authentication.
 install_content /etc/polkit-1/rules.d/49-mba12-power.rules 0644 <<EOF
 /* Managed by mba12-linux-config: allow the local desktop user to suspend
- * without a polkit password prompt. */
+ * and adjust the backlight without polkit password prompts. */
 polkit.addRule(function(action, subject) {
     if ((action.id == "org.freedesktop.login1.suspend" ||
-         action.id == "org.xfce.power.xfce4-pm-helper") &&
+         action.id == "org.xfce.power.xfce4-pm-helper" ||
+         action.id == "org.xfce.power.backlight-helper") &&
         subject.local == true && subject.user == "$MBA_TARGET_USER") {
         return polkit.Result.YES;
     }
@@ -218,7 +221,7 @@ else
 # cryptroot first, so UUID-based resume works.
 RESUME=UUID=$uuid
 EOF
-    if have lsinitramfs && ! lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null | grep -q cryptsetup; then
+    if have lsinitramfs && ! lsinitramfs "/boot/initrd.img-$(uname -r)" 2>/dev/null | grep cryptsetup >/dev/null; then
       warn "initramfs does not contain cryptsetup; check /etc/crypttab before hibernating"
     fi
     as_root update-initramfs -u -k all

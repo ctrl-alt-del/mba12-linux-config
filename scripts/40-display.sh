@@ -45,7 +45,7 @@ else
 fi
 
 user="${SUDO_USER:-$USER}"
-if id -nG "$user" 2>/dev/null | grep -qw video; then
+if id -nG "$user" 2>/dev/null | grep -w video >/dev/null; then
   ok "user '$user' is in the video group"
 else
   warn "user '$user' is not in the video group; run: sudo usermod -aG video $user"
