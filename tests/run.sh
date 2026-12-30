@@ -293,6 +293,12 @@ fi
 if ! grep -q '49-mba12-power.rules' "$tmp/plan.log"; then
   bad "dry run does not install the suspend polkit rule"
 fi
+if ! grep -q 'sublime-text.sources' "$tmp/plan.log"; then
+  bad "dry run does not configure the Sublime HQ apt source"
+fi
+if ! grep -q 'sublimehq-pub.asc' "$tmp/plan.log"; then
+  bad "dry run does not install the Sublime HQ apt key"
+fi
 if ! grep -q 'xfce4-screensaver.desktop' "$tmp/plan.log"; then
   bad "dry run does not disable the stock xfce4-screensaver autostart"
 fi

@@ -47,7 +47,7 @@ zram and earlyoom) is a separate runbook: [docs/maintenance.md](docs/maintenance
 | Step | Effect | Reboot? |
 | --- | --- | --- |
 | `00-preflight` | Confirms model/distro/root; prints current state | – |
-| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`, `light-locker`… | – |
+| `10-packages` | Adds `tlp`, `mbpfan`, `brightnessctl`, `zram-tools`, `gammastep`, `xprintidle`, `xinput`, `wmctrl`, `rofi`, `git`, `tmux`, `vim`, `jq`, `ripgrep`, `fzf`, `smartmontools`, `light-locker`…; adds Sublime HQ's apt repo and `sublime-text`/`sublime-merge` | – |
 | `20-wifi` | Pins BCM43224 to `wl`, blacklists `brcmsmac`/`bcma`/`ssb`, disables NM Wi-Fi powersave | – |
 | `30-input` | Writes `options hid_apple fnmode=1`, rebuilds the initramfs when the option is missing, applies it to the running kernel | on the next boot |
 | `35-ime` | fcitx5 + Pinyin (`fcitx5-chinese-addons`), GTK2/3/4 and Qt5/6 frontends, `im-config` selection and a seeded Pinyin profile | logout |

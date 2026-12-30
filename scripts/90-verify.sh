@@ -157,6 +157,10 @@ check "plain F3/F4 are not hijacked" '[[ -z "$(as_user xfconf-query -c xfce4-key
 # --- dotfiles --------------------------------------------------------------
 check "shell rc is managed by this repo" '[[ -L "$HOME/.bashrc" && "$(readlink -f "$HOME/.bashrc")" == "$MBA_REPO_ROOT/dotfiles/.bashrc" ]]'
 check "helper kbd-backlight on PATH" 'command -v kbd-backlight >/dev/null'
+check "sublime-text installed" 'pkg_installed sublime-text'
+check "sublime-merge installed" 'pkg_installed sublime-merge'
+check "Sublime HQ apt key installed" '[[ -s /etc/apt/keyrings/sublimehq-pub.asc ]]'
+check "Sublime HQ apt source configured" 'grep -q "download.sublimetext.com" /etc/apt/sources.list.d/sublime-text.sources 2>/dev/null'
 
 printf '\n'
 if ((fails == 0)); then

@@ -100,6 +100,8 @@ mv ~/.dotfiles-backup-<timestamp>/.bashrc ~/.bashrc
 System files installed by this repo (remove to uninstall):
 
 ```
+/etc/apt/keyrings/sublimehq-pub.asc
+/etc/apt/sources.list.d/sublime-text.sources
 /etc/modprobe.d/mba12-wifi.conf
 /etc/modprobe.d/mba12-hid-apple.conf
 /etc/NetworkManager/conf.d/99-mba12-wifi-powersave.conf
