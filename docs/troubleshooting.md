@@ -392,6 +392,25 @@ journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
   user suspend and lets `xfce4-power-manager` adjust the backlight without a
   prompt. Verify with the `suspend is authorized without authentication`
   check in `90-verify.sh`.
+- **After idling on battery, the screen stays locked/black and unlocking shows
+  “Power Manager: GDBus.Error:org.freedesktop.DBus.Error.AccessDenied:
+  Permission denied”.** The greeter session makes logind use
+  `org.freedesktop.login1.suspend-multiple-sessions`, and xfce4-power-manager's
+  block inhibitor for power/lid keys can make it use
+  `org.freedesktop.login1.suspend-ignore-inhibit`; the old polkit rule also
+  required `subject.local`, which is not reliable for the subjects submitted
+  by logind/xfce4-power-manager. Idle/manual suspend therefore failed after
+  locking the screen, leaving the lock page visible. The rule now matches the
+  target user and covers all three suspend actions. The toast was accompanied
+  by `Rejected send message ... xfce4-power-manager ... NetworkManager ... Sleep`;
+  step 70 sets `/xfce4-power-manager/network-manager-sleep` to `false` to stop
+  that redundant call. Verify:
+
+  ```bash
+  xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/network-manager-sleep
+  journalctl -b -k -g 'PM: suspend'
+  journalctl -b -t dbus-daemon -g 'NetworkManager|Sleep'
+  ```
 - **Unlocking after a resume leaves the screen black.** `light-locker` asks
   LightDM to switch to the `slick-greeter` X server and back; on this Air the
   return switch has occasionally left the panel dark while the session kept

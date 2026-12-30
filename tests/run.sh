@@ -392,6 +392,15 @@ fi
 if ! grep -Eq 'xfce4-power-manager /xfce4-power-manager/show-panel-label =|unchanged: xfce4-power-manager /xfce4-power-manager/show-panel-label' "$tmp/plan.log"; then
   bad "dry run does not configure the panel battery label"
 fi
+if ! grep -q 'org.freedesktop.login1.suspend-multiple-sessions' "$ROOT/scripts/50-power.sh"; then
+  bad "polkit rule does not cover suspend-multiple-sessions"
+fi
+if ! grep -q 'org.freedesktop.login1.suspend-ignore-inhibit' "$ROOT/scripts/50-power.sh"; then
+  bad "polkit rule does not cover suspend-ignore-inhibit"
+fi
+if ! grep -Eq 'xfce4-power-manager /xfce4-power-manager/network-manager-sleep =|unchanged: xfce4-power-manager /xfce4-power-manager/network-manager-sleep' "$tmp/plan.log"; then
+  bad "dry run does not disable the redundant NetworkManager sleep call"
+fi
 if ! grep -q 'mba12-clipman.desktop' "$tmp/plan.log"; then
   bad "dry run does not install the clipboard history autostart"
 fi

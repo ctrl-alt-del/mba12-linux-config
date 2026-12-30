@@ -16,10 +16,23 @@ Suspend with `systemctl suspend`, the lid, or the XFCE power menu.
 
 The XFCE menu asks logind to suspend through polkit. After unlocking from the
 lock screen the session can briefly look inactive and pop an “Authentication
-is required to suspend” dialog. Step 50 installs
-`/etc/polkit-1/rules.d/49-mba12-power.rules`, which allows the local desktop
-user to suspend and lets `xfce4-power-manager` adjust the backlight without a
-password; other privileged actions keep their normal authentication.
+is required to suspend” dialog; while locked, the greeter session also makes
+logind check `org.freedesktop.login1.suspend-multiple-sessions`, and
+xfce4-power-manager's block inhibitor for power/lid keys can make it check
+`org.freedesktop.login1.suspend-ignore-inhibit`. Both could make suspend fail
+with `Power Manager: GDBus.Error...AccessDenied: Permission denied`. Step 50
+installs `/etc/polkit-1/rules.d/49-mba12-power.rules`, which matches only the
+desktop user (not `subject.local`, which is unreliable for logind's
+system-bus-name/unix-process subjects) and allows all three suspend actions
+plus the xfce4-power-manager backlight helper; other users and actions keep
+their normal authentication.
+
+Step 70 also sets `/xfce4-power-manager/network-manager-sleep` to `false`.
+The default (`true`) makes xfce4-power-manager call
+`org.freedesktop.NetworkManager.Sleep` on suspend, but NetworkManager's D-Bus
+policy denies that method to non-root users and NetworkManager already
+registers its own logind sleep inhibitor delay. Disabling the extra call
+removes the `Rejected send message ... NetworkManager ... Sleep` noise.
 
 ## Power button
 

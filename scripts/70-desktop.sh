@@ -30,6 +30,11 @@ xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-sleep uint 10
 xfconf_set xfce4-power-manager /xfce4-power-manager/dpms-on-ac-off uint 20
 xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-battery uint 20
 xfconf_set xfce4-power-manager /xfce4-power-manager/inactivity-on-ac uint 0
+# NetworkManager registers its own logind sleep inhibitor delay and sleeps
+# itself. xfce4-power-manager's extra NetworkManager.Sleep D-Bus call is
+# denied for non-root users by NM's D-Bus policy and produces the
+# "Power Manager: AccessDenied: Permission denied" error; disable it.
+xfconf_set xfce4-power-manager /xfce4-power-manager/network-manager-sleep bool false
 xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-ac uint 3
 xfconf_set xfce4-power-manager /xfce4-power-manager/lid-action-on-battery uint 1
 xfconf_set xfce4-power-manager /xfce4-power-manager/lock-screen-suspend-hibernate bool true
