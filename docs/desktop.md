@@ -240,14 +240,24 @@ the existing `Super+E/P/R` bindings:
 | `Super+L` | lock screen |
 | `Super+1..4` | switch workspace |
 | `Super+Left/Right` | tile window left/right |
-| `Super+Shift+3` | full-screen screenshot |
-| `Super+Shift+4` | region screenshot |
+| `Super+Shift+3` | full-screen screenshot → `~/Desktop` + clipboard + notification |
+| `Super+Shift+4` | region screenshot → `~/Desktop` + clipboard + notification |
 | `Super+Shift+P` | power profile picker (`mba-power menu`) |
 
 `wmctrl` and `xflock4` do the window/lock work. Change or remove them in
 **Settings → Keyboard → Application Shortcuts**; they are ordinary
 `/commands/custom/...` and `/xfwm4/custom/...` entries in the
 `xfce4-keyboard-shortcuts` channel.
+
+The screenshot shortcuts call `bin/mba-screenshot` (symlinked to
+`~/.local/bin/mba-screenshot`). It saves a timestamped PNG to `~/Desktop`
+(override with `MBA_SCREENSHOT_DIR`), copies it to the clipboard with `xclip`,
+and sends a notification; a cancelled region selection exits quietly. On the
+US keymap xfce4-keyboard-shortcuts stores the bindings as
+`<Super><Shift>numbersign` and `<Super><Shift>dollar`. If the helper is missing
+(desktop-only run before dotfiles), step 70 falls back to the plain
+`xfce4-screenshooter -f` / `-r` shortcuts. Run it manually with
+`mba-screenshot full` or `mba-screenshot region`.
 
 `Super+Space` does not clash with the fcitx5 default (`Ctrl+Space`).
 

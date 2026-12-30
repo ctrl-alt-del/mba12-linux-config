@@ -163,8 +163,33 @@ keybind '/commands/custom/<Super>Return'  'x-terminal-emulator'
 keybind '/commands/custom/<Super>q'       'wmctrl -c :ACTIVE:'
 keybind '/commands/custom/<Super>h'       'wmctrl -r :ACTIVE: -b add,hidden'
 keybind '/commands/custom/<Super>l'       'xflock4'
-keybind '/commands/custom/<Super><Shift>3' 'xfce4-screenshooter -f'
-keybind '/commands/custom/<Super><Shift>4' 'xfce4-screenshooter -r'
+
+# macOS-style screenshots: save to the Desktop, copy to the clipboard and
+# notify. Keep the plain screenshooter commands as the fallback when the
+# helper is not installed yet (a desktop-only run before dotfiles).
+# On the US keymap Shift+3 is the numbersign keysym and Shift+4 is dollar;
+# xfce4-keyboard-shortcuts matches those keysyms, not the unshifted digits.
+if [[ -x "$HOME/.local/bin/mba-screenshot" ]]; then
+  keybind '/commands/custom/<Super><Shift>numbersign' "$HOME/.local/bin/mba-screenshot full"
+  keybind '/commands/custom/<Super><Shift>dollar' "$HOME/.local/bin/mba-screenshot region"
+else
+  warn "mba-screenshot missing; run --only dotfiles for the macOS-style screenshots"
+  keybind '/commands/custom/<Super><Shift>numbersign' 'xfce4-screenshooter -f'
+  keybind '/commands/custom/<Super><Shift>dollar' 'xfce4-screenshooter -r'
+fi
+# Older revisions used the unshifted digit names, which never matched a
+# physical Shift+3/4 key press. Remove those stale entries.
+for stale in '/commands/custom/<Super><Shift>3' '/commands/custom/<Super><Shift>4'; do
+  if as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$stale" >/dev/null 2>&1; then
+    if ((DRY_RUN)); then
+      plan "xfconf-query: remove stale shortcut $stale"
+    else
+      as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$stale" -r
+      ok "removed stale shortcut: $stale"
+      _count change
+    fi
+  fi
+done
 
 # Power profile picker: Super+Shift+P opens the mba-power rofi menu.
 if [[ -x "$HOME/.local/bin/mba-power" ]]; then

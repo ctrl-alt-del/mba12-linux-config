@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# mba-screenshot - macOS-style screenshot helper.
+#
+# Saves a timestamped PNG to the Desktop (or MBA_SCREENSHOT_DIR), copies it
+# to the clipboard with xclip, and shows a notification. Bound to
+# Super+Shift+3 (full screen) and Super+Shift+4 (region) by step 70.
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: mba-screenshot [full|region]
+
+  full     capture the whole screen
+  region   select a region to capture
+
+Saves a timestamped PNG in ~/Desktop (override with MBA_SCREENSHOT_DIR),
+copies it to the clipboard, and shows a notification.
+EOF
+}
+
+mode="${1:-full}"
+case "$mode" in
+  full|screen) flag=-f ;;
+  region|area) flag=-r ;;
+  -h|--help|help) usage; exit 0 ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+screenshooter="${MBA_SCREENSHOT_BIN:-$(command -v xfce4-screenshooter 2>/dev/null || true)}"
+if [[ -z "$screenshooter" || ! -x "$screenshooter" ]]; then
+  printf 'mba-screenshot: xfce4-screenshooter is not installed\n' >&2
+  exit 1
+fi
+
+dir="${MBA_SCREENSHOT_DIR:-$(xdg-user-dir DESKTOP 2>/dev/null || true)}"
+if [[ -z "$dir" || "$dir" == "$HOME" ]]; then
+  dir="$HOME/Desktop"
+fi
+mkdir -p -- "$dir"
+if [[ ! -d "$dir" || ! -w "$dir" ]]; then
+  printf 'mba-screenshot: cannot write to %s\n' "$dir" >&2
+  exit 1
+fi
+
+stamp="$(date +%Y-%m-%d-%H%M%S)"
+file="$dir/Screenshot-$stamp.png"
+n=1
+while [[ -e "$file" ]]; do
+  file="$dir/Screenshot-$stamp-$n.png"
+  n=$((n + 1))
+done
+
+# xfce4-screenshooter saves directly to the exact path; for region mode it
+# returns without creating a file if the selection is cancelled.
+if ! "$screenshooter" "$flag" -s "$file" >/dev/null 2>&1; then
+  rm -f -- "$file"
+  exit 1
+fi
+if [[ ! -s "$file" ]]; then
+  rm -f -- "$file"
+  exit 0
+fi
+
+clipboard=0
+clip="${MBA_SCREENSHOT_CLIP_BIN:-$(command -v xclip 2>/dev/null || true)}"
+if [[ -n "$clip" && -x "$clip" ]]; then
+  if "$clip" -selection clipboard -t image/png -i "$file" >/dev/null 2>&1; then
+    clipboard=1
+  fi
+fi
+
+if [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
+  notify="${MBA_SCREENSHOT_NOTIFY_BIN:-$(command -v notify-send 2>/dev/null || true)}"
+  if [[ -n "$notify" && -x "$notify" ]]; then
+    display_path="${file#"$HOME"/}"
+    if ((clipboard)); then
+      body="Saved to $display_path and copied to clipboard"
+    else
+      body="Saved to $display_path"
+    fi
+    "$notify" -a Screenshots -i camera-photo "Screenshot saved" "$body" >/dev/null 2>&1 || true
+  fi
+fi
+
+printf '%s\n' "$file"

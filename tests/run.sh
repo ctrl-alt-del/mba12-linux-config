@@ -250,6 +250,62 @@ grep -q '^xrandr --auto' "$wt/calls" || bad "mba-display-wake watcher did not wa
 rm -rf -- "$wt"
 
 # ---------------------------------------------------------------------------
+section "screenshot helper"
+if ! "$ROOT/bin/mba-screenshot" --help >/dev/null; then
+  bad "mba-screenshot --help failed"
+fi
+sc="$(mktemp -d)"
+mkdir -p "$sc/bin" "$sc/shots"
+cat >"$sc/bin/xfce4-screenshooter" <<'EOF'
+#!/bin/sh
+flag="$1"; shift
+[ "${1:-}" = "-s" ] && shift
+file="$1"
+printf 'PNG' >"$file"
+printf '%s %s\n' "$flag" "$file" >>"$SC_LOG"
+EOF
+cat >"$sc/bin/xclip" <<'EOF'
+#!/bin/sh
+printf 'xclip %s\n' "$*" >>"$SC_LOG"
+EOF
+cat >"$sc/bin/notify-send" <<'EOF'
+#!/bin/sh
+printf 'notify %s\n' "$*" >>"$SC_LOG"
+EOF
+cat >"$sc/cancel-screenshooter" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod +x "$sc/bin/xfce4-screenshooter" "$sc/bin/xclip" "$sc/bin/notify-send" "$sc/cancel-screenshooter"
+scrun() {
+  PATH="$sc/bin:$PATH" DISPLAY=:0 SC_LOG="$sc/log" \
+    MBA_SCREENSHOT_DIR="$sc/shots" "$ROOT/bin/mba-screenshot" "$@"
+}
+rm -f "$sc/log"
+if ! out="$(scrun full)"; then
+  bad "mba-screenshot full failed"
+fi
+[[ -s "$out" ]] || bad "mba-screenshot full did not create a file"
+[[ "$(basename -- "$out")" == Screenshot-*.png ]] || bad "mba-screenshot full used an unexpected filename"
+grep -q "^-f $sc/shots/Screenshot-" "$sc/log" || bad "mba-screenshot full did not call xfce4-screenshooter -f"
+grep -q "xclip -selection clipboard -t image/png -i $out" "$sc/log" || bad "mba-screenshot did not copy the image to the clipboard"
+grep -q "^notify .*Screenshot saved" "$sc/log" || bad "mba-screenshot did not send a notification"
+rm -f "$sc/log"
+if ! out="$(scrun region)"; then
+  bad "mba-screenshot region failed"
+fi
+grep -q "^-r $sc/shots/Screenshot-" "$sc/log" || bad "mba-screenshot region did not call xfce4-screenshooter -r"
+rm -f "$sc/log"
+if ! MBA_SCREENSHOT_BIN="$sc/cancel-screenshooter" DISPLAY=:0 SC_LOG="$sc/log" \
+  MBA_SCREENSHOT_DIR="$sc/shots" "$ROOT/bin/mba-screenshot" region >/dev/null; then
+  bad "mba-screenshot cancel should succeed quietly"
+fi
+if [[ -s "$sc/log" ]]; then
+  bad "mba-screenshot cancel should not copy or notify"
+fi
+rm -rf -- "$sc"
+
+# ---------------------------------------------------------------------------
 section "installer dry run"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi; if [[ -n "$pw" ]]; then rm -rf -- "$pw"; fi' EXIT INT TERM
