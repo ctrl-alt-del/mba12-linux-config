@@ -476,6 +476,35 @@ xfconf_set xfce4-notifyd /expire-timeout int 5
 xfconf_set xfce4-notifyd /do-fadeout bool true
 xfconf_set xfce4-notifyd /show-notifications-on string active-monitor
 
+# --- startup / autostart audit --------------------------------------------
+# Hide startup entries that cannot do anything useful on this MacBook Air:
+# - nvidia-prime: no NVIDIA GPU (Intel HD 4000 only)
+# - xscreensaver: wrapper/binary not installed; light-locker is the locker
+for name in nvidia-prime.desktop xscreensaver.desktop; do
+  install_user_file "$HOME/.config/autostart/$name" 0644 <<EOF
+[Desktop Entry]
+Type=Application
+Name=${name%.desktop} (disabled)
+Comment=Disabled by mba12-linux-config: not applicable/installed on this machine.
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+done
+
+# Clipman's packaged autostart is Hidden=true by default; a stale user copy
+# with Hidden=false would start a second entry. mba12-clipman.desktop is the
+# single daemon starter, so remove the stale duplicate if present.
+dup="$HOME/.config/autostart/xfce4-clipman-plugin-autostart.desktop"
+if [[ -e "$dup" ]]; then
+  if ((DRY_RUN)); then
+    plan "remove duplicate autostart $dup"
+  else
+    rm -f -- "$dup"
+    ok "removed duplicate autostart: $dup"
+    _count change
+  fi
+fi
+
 # --- Apple mark on the Whisker menu -----------------------------------------
 # Whisker's button-icon accepts an absolute path. Using the path avoids
 # depending on a user hicolor icon cache (which may not exist on a fresh

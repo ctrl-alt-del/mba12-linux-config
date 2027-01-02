@@ -188,6 +188,8 @@ panel_plugin_present() {
 check "panel notification bell removed" '! panel_plugin_present notification-plugin'
 check "panel keeps network/power/volume/clock plugins" 'panel_plugin_present xapp-status-plugin && panel_plugin_present power-manager-plugin && panel_plugin_present pulseaudio && panel_plugin_present clock'
 check "notifications top-right, 5s, fade, active monitor" '[[ "$(as_user xfconf-query -c xfce4-notifyd -p /notify-location 2>/dev/null)" == "top-right" && "$(as_user xfconf-query -c xfce4-notifyd -p /expire-timeout 2>/dev/null)" == "5" && "$(as_user xfconf-query -c xfce4-notifyd -p /do-fadeout 2>/dev/null)" == "true" && "$(as_user xfconf-query -c xfce4-notifyd -p /show-notifications-on 2>/dev/null)" == "active-monitor" ]]'
+check "irrelevant autostart entries disabled" 'grep -q "^Hidden=true" "$HOME/.config/autostart/nvidia-prime.desktop" 2>/dev/null && grep -q "^Hidden=true" "$HOME/.config/autostart/xscreensaver.desktop" 2>/dev/null'
+check "duplicate clipman autostart removed" '[[ ! -e "$HOME/.config/autostart/xfce4-clipman-plugin-autostart.desktop" ]]'
 
 # --- dotfiles --------------------------------------------------------------
 check "shell rc is managed by this repo" '[[ -L "$HOME/.bashrc" && "$(readlink -f "$HOME/.bashrc")" == "$MBA_REPO_ROOT/dotfiles/.bashrc" ]]'

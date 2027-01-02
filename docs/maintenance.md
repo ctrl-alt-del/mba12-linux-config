@@ -147,6 +147,32 @@ Do not chase a large "kernel" time when the disk is LUKS-encrypted: the
 passphrase prompt is counted in kernel time, so it is user input, not a
 service regression. Compare userspace times and the graphical target instead.
 
+### Autostart audit (2026-12-31)
+
+Baseline on this MacBook Air:
+
+```text
+Startup finished in 16.199s (kernel) + 6.451s (userspace) = 22.650s
+graphical.target reached after 6.166s in userspace.
+user session: 307ms
+```
+
+The kernel time includes the LUKS passphrase prompt and firmware/initramfs,
+not a service regression. The top blame entries `plocate-updatedb.service`
+and `apt-daily-upgrade.service` are background timers and do not block the
+graphical target. Step 70 now hides autostart entries that cannot do anything
+useful on this hardware and removes a duplicate Clipman entry:
+
+- `~/.config/autostart/nvidia-prime.desktop` → `Hidden=true` (Intel GPU only)
+- `~/.config/autostart/xscreensaver.desktop` → `Hidden=true` (not installed;
+  light-locker is the locker)
+- `~/.config/autostart/xfce4-clipman-plugin-autostart.desktop` removed
+  (`mba12-clipman.desktop` is the single Clipman starter)
+
+Optional future service trim (not done here): no WWAN means
+`ModemManager.service` is unused; CUPS/Avahi/fwupd/thermald could be reviewed
+if their features are not needed.
+
 ## 5. Wi-Fi powersave
 
 The driver-level setting can stay "on" even when the NetworkManager config

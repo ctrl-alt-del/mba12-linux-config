@@ -420,6 +420,9 @@ fi
 if ! grep -Eq 'remove notification-plugin from panel|panel notification bell already removed' "$tmp/plan.log"; then
   bad "dry run does not handle the panel notification bell"
 fi
+if ! grep -q 'nvidia-prime.desktop' "$tmp/plan.log" || ! grep -q 'xscreensaver.desktop' "$tmp/plan.log"; then
+  bad "dry run does not hide irrelevant autostart entries"
+fi
 if ! grep -Eq 'xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V' "$tmp/plan.log"; then
   bad "dry run does not configure the clipboard history shortcut"
 fi
