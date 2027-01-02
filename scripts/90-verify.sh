@@ -90,6 +90,7 @@ check "lid suspends on battery" '[[ "$(as_user xfconf-query -c xfce4-power-manag
 check "light-locker installed" 'command -v light-locker-command >/dev/null'
 check "helper mba-display-wake on PATH" 'command -v mba-display-wake >/dev/null'
 check "helper mba-screenshot on PATH" 'command -v mba-screenshot >/dev/null'
+check "helper mba-similar on PATH" 'command -v mba-similar >/dev/null'
 check "helper mba-copy-path on PATH" 'command -v mba-copy-path >/dev/null'
 check "fd-find installed" 'command -v fdfind >/dev/null'
 check "bat installed" 'command -v batcat >/dev/null'

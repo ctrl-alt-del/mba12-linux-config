@@ -142,6 +142,29 @@ bat ~/.bashrc                     # syntax-highlighted pager
 z project                         # jump to a frequently used directory
 ```
 
+### mba-similar
+
+`mba-similar FILE` is a local, read-only similar-file finder:
+
+```bash
+mba-similar ~/Downloads/photo.jpg
+mba-similar --recursive --limit 300 --min-score 70 project/src/main.py
+mba-similar --rofi ~/Downloads/screenshot.png
+```
+
+It reports:
+
+- images: perceptual **dHash** similarity percentage (resized/recompressed images score high)
+- text/source: token 3-shingle **Jaccard** similarity percentage
+- exact copies: **SHA-256** duplicate (100%)
+
+Scanning defaults to the query file's directory; `--recursive` walks subfolders
+(skipping `.git`, `.cache`, `node_modules`, `__pycache__`, `.local`), `--limit`
+caps candidates (default 200), `--max-size` caps per-file size (default 32 MB),
+and `--min-score` filters results (default 65%). JSON output is available with
+`--json`; `--rofi` shows the matches in rofi and opens the selected result.
+Nothing is uploaded or modified, and no files are deleted.
+
 ### tmux
 
 `tmux-256color` plus RGB support, 50k scrollback, mouse and focus events,

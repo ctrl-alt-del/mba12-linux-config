@@ -18,7 +18,7 @@ CORE_PKGS=(
   jq ripgrep fzf fd-find bat zoxide tree unzip
   pciutils usbutils lm-sensors smartmontools iw
   wmctrl xprintidle gammastep rofi
-  python3-gi gir1.2-gtk-3.0 python3-cairo pulseaudio-utils xinput
+  python3-gi gir1.2-gtk-3.0 python3-cairo python3-pil pulseaudio-utils xinput
   light-locker xfce4-clipman-plugin
 )
 

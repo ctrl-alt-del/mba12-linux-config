@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""mba-similar - local, read-only similar-file finder.
+
+Compares a query file against files in its directory (or recursively) using:
+  * images: perceptual dHash (64-bit) -> Hamming similarity percentage
+  * text/code: token 3-shingle Jaccard similarity percentage
+  * all files: SHA-256 exact duplicate detection (100%)
+
+No network access, no file modifications/deletions.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+IMAGE_EXTS = {
+    ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff",
+}
+SKIP_DIRS = {".git", ".cache", "node_modules", "__pycache__", ".local"}
+TEXT_SAMPLE = 4096
+TEXT_MAX_BYTES = 2 * 1024 * 1024
+TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
+
+
+def print_usage_error(message=None):
+    parser.print_usage(sys.stderr)
+    if message:
+        print(f"mba-similar: {message}", file=sys.stderr)
+    return 2
+
+
+def image_dhash(path):
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    try:
+        with Image.open(path) as im:
+            im = im.convert("L").resize((9, 8))
+            pixels = list(im.getdata())
+    except Exception:
+        return None
+    bits = 0
+    for row in range(8):
+        for col in range(8):
+            left = pixels[row * 9 + col]
+            right = pixels[row * 9 + col + 1]
+            bits = (bits << 1) | (1 if left > right else 0)
+    return bits
+
+
+def hamming_similarity(a, b):
+    distance = (a ^ b).bit_count()
+    return (1.0 - distance / 64.0) * 100.0
+
+
+def is_text_file(path):
+    try:
+        with open(path, "rb") as fh:
+            sample = fh.read(TEXT_SAMPLE)
+    except OSError:
+        return False
+    if not sample or b"\x00" in sample:
+        return False
+    try:
+        sample.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def text_shingles(path):
+    try:
+        if os.path.getsize(path) > TEXT_MAX_BYTES:
+            return None
+        data = Path(path).read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    tokens = TOKEN_RE.findall(data.lower())
+    if len(tokens) < 3:
+        return {tuple(tokens)} if tokens else set()
+    return {tuple(tokens[i:i + 3]) for i in range(len(tokens) - 2)}
+
+
+def jaccard_similarity(a, b):
+    if not a and not b:
+        return 100.0
+    if not a or not b:
+        return 0.0
+    return (len(a & b) / len(a | b)) * 100.0
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def candidate_files(query, recursive, limit, max_bytes):
+    root = query.parent
+    found = []
+    if recursive:
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+            for name in sorted(filenames):
+                p = Path(dirpath) / name
+                if p == query or p.is_symlink():
+                    continue
+                try:
+                    if p.stat().st_size <= max_bytes:
+                        found.append(p)
+                except OSError:
+                    continue
+                if len(found) >= limit:
+                    return found
+    else:
+        try:
+            entries = sorted(root.iterdir())
+        except OSError:
+            return []
+        for p in entries:
+            if p == query or not p.is_file() or p.is_symlink():
+                continue
+            try:
+                if p.stat().st_size <= max_bytes:
+                    found.append(p)
+            except OSError:
+                continue
+            if len(found) >= limit:
+                return found
+    return found
+
+
+def open_in_rofi(query, results):
+    if not os.environ.get("DISPLAY"):
+        print("mba-similar: --rofi requires DISPLAY", file=sys.stderr)
+        return 1
+    if not results:
+        print("mba-similar: no similar files found", file=sys.stderr)
+        return 0
+    lines = ["%5.1f%%\t%-9s\t%s" % (r["score"], r["kind"], r["path"]) for r in results]
+    rofi = os.environ.get("MBA_SIMILAR_ROFI", "rofi")
+    config = Path.home() / ".config/rofi/config.rasi"
+    theme = Path.home() / ".config/rofi/macos.rasi"
+    cmd = [rofi, "-dmenu", "-i", "-no-custom", "-p", f"Similar to {query.name}"]
+    if config.is_file():
+        cmd += ["-config", str(config)]
+    if theme.is_file():
+        cmd += ["-theme", str(theme)]
+    try:
+        proc = subprocess.run(cmd, input="\n".join(lines), text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              check=False)
+    except OSError as exc:
+        print(f"mba-similar: could not run rofi: {exc}", file=sys.stderr)
+        return 1
+    selected = proc.stdout.strip()
+    if not selected:
+        return 0
+    target = selected.split("\t")[-1]
+    if os.path.exists(target):
+        subprocess.Popen(["xdg-open", target], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    return 0
+
+
+def main():
+    global parser
+    parser = argparse.ArgumentParser(
+        prog="mba-similar",
+        description="Find files locally similar to FILE by image perceptual hash, text shingle Jaccard, or exact SHA-256.",
+    )
+    parser.add_argument("file", nargs="?", help="query file")
+    parser.add_argument("--recursive", action="store_true", help="scan subdirectories")
+    parser.add_argument("--limit", type=int, default=200, help="max candidate files (default: 200)")
+    parser.add_argument("--max-size", type=float, default=32.0, help="max candidate/image size in MB (default: 32)")
+    parser.add_argument("--min-score", type=float, default=65.0, help="minimum similarity percentage (default: 65)")
+    parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    parser.add_argument("--rofi", action="store_true", help="show matches in rofi and open selection")
+    args = parser.parse_args()
+
+    if not args.file:
+        print_usage_error("FILE is required")
+        return 1
+    query = Path(args.file).expanduser().resolve()
+    if not query.is_file():
+        print(f"mba-similar: not a readable file: {args.file}", file=sys.stderr)
+        return 1
+    if args.limit < 1:
+        print_usage_error("--limit must be >= 1")
+        return 1
+    if args.min_score < 0 or args.min_score > 100:
+        print_usage_error("--min-score must be between 0 and 100")
+        return 1
+
+    max_bytes = int(args.max_size * 1024 * 1024)
+    if query.stat().st_size > max_bytes:
+        print(f"mba-similar: query file is larger than {args.max_size:g} MB", file=sys.stderr)
+        return 1
+
+    query_is_image = query.suffix.lower() in IMAGE_EXTS
+    query_is_text = (not query_is_image) and is_text_file(query)
+    query_hash = file_sha256(query)
+    query_dhash = image_dhash(query) if query_is_image else None
+    query_shingles = text_shingles(query) if query_is_text else None
+    if query_is_text and query_shingles is None:
+        query_is_text = False
+
+    results = []
+    for path in candidate_files(query, args.recursive, args.limit, max_bytes):
+        try:
+            same_hash = file_sha256(path) == query_hash
+        except OSError:
+            continue
+        score = 0.0
+        kind = "binary"
+        if same_hash:
+            score = 100.0
+            kind = "duplicate"
+        elif query_is_image and path.suffix.lower() in IMAGE_EXTS and query_dhash is not None:
+            cand_dhash = image_dhash(path)
+            if cand_dhash is not None:
+                score = hamming_similarity(query_dhash, cand_dhash)
+                kind = "image"
+        elif query_is_text and path.suffix.lower() not in IMAGE_EXTS and is_text_file(path):
+            cand_shingles = text_shingles(path)
+            if cand_shingles is not None:
+                score = jaccard_similarity(query_shingles, cand_shingles)
+                kind = "text"
+        if score >= args.min_score:
+            results.append({"score": round(score, 1), "kind": kind, "path": str(path)})
+
+    results.sort(key=lambda r: (-r["score"], r["kind"], r["path"]))
+
+    if args.rofi:
+        return open_in_rofi(query, results)
+    if args.json:
+        print(json.dumps({"query": str(query), "results": results}, indent=2))
+        return 0
+    if not results:
+        print(f"mba-similar: no matches for {query} (min {args.min_score:g}%)")
+        return 0
+    for r in results:
+        print(f"{r['score']:5.1f}%  {r['kind']:<9}  {r['path']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

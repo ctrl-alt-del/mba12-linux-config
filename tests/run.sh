@@ -327,6 +327,63 @@ fi
 rm -rf -- "$sc"
 
 # ---------------------------------------------------------------------------
+section "similar file helper"
+if ! "$ROOT/bin/mba-similar" --help >/dev/null; then
+  bad "mba-similar --help failed"
+fi
+sim="$(mktemp -d)"
+mkdir -p "$sim/data/sub"
+printf 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu\n' >"$sim/data/a.txt"
+printf 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda nu\n' >"$sim/data/b.txt"
+printf 'completely unrelated words apple orange banana cherry melon grape pear\n' >"$sim/data/c.txt"
+cp "$sim/data/a.txt" "$sim/data/dup.txt"
+if ! "$ROOT/bin/mba-similar" --json --min-score 0 "$sim/data/a.txt" >"$sim/text.json"; then
+  bad "mba-similar text query failed"
+fi
+if ! python3 - "$sim/text.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+by_name = {r["path"].rsplit("/", 1)[-1]: r for r in data["results"]}
+assert "a.txt" not in by_name
+assert by_name["dup.txt"]["score"] == 100.0 and by_name["dup.txt"]["kind"] == "duplicate"
+assert by_name["b.txt"]["kind"] == "text" and by_name["b.txt"]["score"] > by_name["c.txt"]["score"]
+assert by_name["b.txt"]["score"] > 60
+PY
+then
+  bad "mba-similar text similarity results are wrong"
+fi
+if python3 -c 'from PIL import Image' 2>/dev/null; then
+  python3 - "$sim/data" <<'PY'
+import sys
+from PIL import Image, ImageDraw
+base = sys.argv[1]
+im = Image.new("RGB", (96, 96), "white")
+d = ImageDraw.Draw(im)
+d.rectangle((15, 15, 80, 80), fill="black")
+im.save(f"{base}/q.png")
+im.resize((64, 64)).save(f"{base}/similar.png")
+Image.eval(im, lambda v: 255 - v).save(f"{base}/different.png")
+PY
+  if ! "$ROOT/bin/mba-similar" --json --min-score 0 "$sim/data/q.png" >"$sim/image.json"; then
+    bad "mba-similar image query failed"
+  fi
+  if ! python3 - "$sim/image.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+by_name = {r["path"].rsplit("/", 1)[-1]: r for r in data["results"]}
+assert "q.png" not in by_name
+assert by_name["similar.png"]["kind"] == "image"
+assert by_name["similar.png"]["score"] > by_name["different.png"]["score"]
+PY
+  then
+    bad "mba-similar image similarity results are wrong"
+  fi
+else
+  printf '  Python PIL not installed, skipping image similarity check\n'
+fi
+rm -rf -- "$sim"
+
+# ---------------------------------------------------------------------------
 section "installer dry run"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"; if [[ -n "$hw" ]]; then rm -rf -- "$hw"; fi; if [[ -n "$pw" ]]; then rm -rf -- "$pw"; fi' EXIT INT TERM
