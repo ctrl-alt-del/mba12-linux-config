@@ -263,6 +263,9 @@ section "screenshot helper"
 if ! "$ROOT/bin/mba-screenshot" --help >/dev/null; then
   bad "mba-screenshot --help failed"
 fi
+if ! "$ROOT/bin/mba-window" --help >/dev/null; then
+  bad "mba-window --help failed"
+fi
 sc="$(mktemp -d)"
 mkdir -p "$sc/bin" "$sc/shots"
 cat >"$sc/bin/xfce4-screenshooter" <<'EOF'
@@ -332,6 +335,8 @@ printf '#!/bin/sh\nexit 0\n' >"$tmp/home/.local/bin/mba-rofi"
 chmod +x "$tmp/home/.local/bin/mba-rofi"
 printf '#!/bin/sh\nexit 0\n' >"$tmp/home/.local/bin/mba-power"
 chmod +x "$tmp/home/.local/bin/mba-power"
+printf '#!/bin/sh\nexit 0\n' >"$tmp/home/.local/bin/mba-window"
+chmod +x "$tmp/home/.local/bin/mba-window"
 # Pretend clipman is installed so step 70 exercises its config branch.
 printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/xfce4-clipman"
 chmod +x "$tmp/bin/xfce4-clipman"
@@ -388,6 +393,9 @@ fi
 if ! grep -Eq 'xfconf: xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>P =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>P' "$tmp/plan.log"; then
   bad "dry run does not configure Super+Shift+P"
 fi
+if ! grep -Eq 'xfconf: xfce4-keyboard-shortcuts /commands/custom/<Super>Up =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super>Up' "$tmp/plan.log"; then
+  bad "dry run does not configure Super+Up"
+fi
 if ! grep -Eq 'xfconf: xfwm4 /general/button_layout =|unchanged: xfwm4 /general/button_layout' "$tmp/plan.log"; then
   bad "dry run does not configure the window button layout"
 fi
@@ -418,6 +426,7 @@ if [[ -n "$(find "$tmp/home" -mindepth 1 \
   ! -path "$tmp/home/.local/bin" \
   ! -path "$tmp/home/.local/bin/mba-rofi" \
   ! -path "$tmp/home/.local/bin/mba-power" \
+  ! -path "$tmp/home/.local/bin/mba-window" \
   -print -quit)" ]]; then
   find "$tmp/home"
   bad "dry run wrote into HOME"

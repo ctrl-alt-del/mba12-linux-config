@@ -295,12 +295,52 @@ else
   keybind '/commands/custom/<Super>space' 'xfce4-appfinder -c'
 fi
 
-# Workspaces on Super+1..4, tiling on Super+Left/Right.
-for i in 1 2 3 4; do
-  keybind "/xfwm4/custom/<Super>$i" "workspace_${i}_key"
-done
-keybind '/xfwm4/custom/<Super>Left'  'tile_left_key'
-keybind '/xfwm4/custom/<Super>Right' 'tile_right_key'
+# Workspaces/window management: command shortcuts through mba-window.
+# XFCE's Super_L menu shortcut grab intercepts Super combos before xfwm4's
+# own grabs, so use xfsettingsd commands (wmctrl) instead of xfwm4 actions.
+if [[ -x "$HOME/.local/bin/mba-window" ]]; then
+  for i in 1 2 3 4; do
+    keybind "/commands/custom/<Super>$i" "$HOME/.local/bin/mba-window workspace $i"
+  done
+  keybind '/commands/custom/<Super>Left'  "$HOME/.local/bin/mba-window tile left"
+  keybind '/commands/custom/<Super>Right' "$HOME/.local/bin/mba-window tile right"
+  keybind '/commands/custom/<Super>Up'    "$HOME/.local/bin/mba-window maximize"
+  keybind '/commands/custom/<Super>Down'  "$HOME/.local/bin/mba-window unmaximize"
+  keybind '/commands/custom/<Super><Alt>1' "$HOME/.local/bin/mba-window tile top-left"
+  keybind '/commands/custom/<Super><Alt>2' "$HOME/.local/bin/mba-window tile top-right"
+  keybind '/commands/custom/<Super><Alt>3' "$HOME/.local/bin/mba-window tile bottom-left"
+  keybind '/commands/custom/<Super><Alt>4' "$HOME/.local/bin/mba-window tile bottom-right"
+  # Remove the old xfwm4 Super grabs that were shadowed by Super_L.
+  for stale in '/xfwm4/custom/<Super>1' '/xfwm4/custom/<Super>2' \
+               '/xfwm4/custom/<Super>3' '/xfwm4/custom/<Super>4' \
+               '/xfwm4/custom/<Super>Left' '/xfwm4/custom/<Super>Right' \
+               '/xfwm4/custom/<Super>Up' \
+               '/xfwm4/custom/<Super><Alt>1' '/xfwm4/custom/<Super><Alt>2' \
+               '/xfwm4/custom/<Super><Alt>3' '/xfwm4/custom/<Super><Alt>4'; do
+    if as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$stale" >/dev/null 2>&1; then
+      if ((DRY_RUN)); then
+        plan "remove stale xfwm4 shortcut $stale"
+      else
+        as_user xfconf-query -c xfce4-keyboard-shortcuts -p "$stale" -r
+        ok "removed stale shortcut: $stale"
+        _count change
+      fi
+    fi
+  done
+else
+  warn "mba-window missing; run --only dotfiles for window management shortcuts"
+  for i in 1 2 3 4; do
+    keybind "/xfwm4/custom/<Super>$i" "workspace_${i}_key"
+  done
+  keybind '/xfwm4/custom/<Super>Left'  'tile_left_key'
+  keybind '/xfwm4/custom/<Super>Right' 'tile_right_key'
+  keybind '/xfwm4/custom/<Super>Up' 'maximize_window_key'
+  keybind '/commands/custom/<Super>Down' 'wmctrl -r :ACTIVE: -b remove,maximized_vert,maximized_horz'
+  keybind '/xfwm4/custom/<Super><Alt>1' 'tile_up_left_key'
+  keybind '/xfwm4/custom/<Super><Alt>2' 'tile_up_right_key'
+  keybind '/xfwm4/custom/<Super><Alt>3' 'tile_down_left_key'
+  keybind '/xfwm4/custom/<Super><Alt>4' 'tile_down_right_key'
+fi
 
 # Screen brightness (F1/F2) and keyboard backlight (F5/F6). Use absolute
 # paths: application shortcuts do not run a login shell.

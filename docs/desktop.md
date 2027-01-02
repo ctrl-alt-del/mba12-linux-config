@@ -243,6 +243,9 @@ the existing `Super+E/P/R` bindings:
 | `Super+L` | lock screen |
 | `Super+1..4` | switch workspace |
 | `Super+Left/Right` | tile window left/right |
+| `Super+Up` | maximize / restore active window |
+| `Super+Down` | unmaximize active window |
+| `Super+Alt+1..4` | tile window to top-left / top-right / bottom-left / bottom-right |
 | `Super+Shift+3` | full-screen screenshot → `~/Desktop` + clipboard + notification |
 | `Super+Shift+4` | region screenshot → `~/Desktop` + clipboard + notification |
 | `Super+Shift+P` | power profile picker (`mba-power menu`; xfconf key uses uppercase `P`) |
@@ -251,6 +254,12 @@ the existing `Super+E/P/R` bindings:
 **Settings → Keyboard → Application Shortcuts**; they are ordinary
 `/commands/custom/...` and `/xfwm4/custom/...` entries in the
 `xfce4-keyboard-shortcuts` channel.
+
+Workspace and window-management shortcuts (`Super+1..4`, `Super+Left/Right`,
+`Super+Up/Down`, `Super+Alt+1..4`) call `bin/mba-window` through
+`/commands/custom` rather than xfwm4's own Super grabs: the XFCE `Super_L`
+single-key shortcut intercepts Super combos before xfwm4 sees them. The
+helper uses `wmctrl` and the current workspace work area.
 
 Step 70 also sets the xfwm4 window-button layout to `CHM|O`: close,
 minimize and maximize on the left, matching macOS, with the window menu on

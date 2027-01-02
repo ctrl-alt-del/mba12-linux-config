@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# mba-window - window management shortcuts for XFCE/XFWM4.
+#
+# wmctrl commands are used because the xfwm4 Super-key grabs are shadowed by
+# the Super_L shortcut grab; xfsettingsd command shortcuts handle Super combos
+# reliably. Geometry is based on the current workspace work area.
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: mba-window <command>
+
+  maximize                 toggle maximize/restore active window
+  unmaximize               unmaximize active window
+  tile left|right|top-left|top-right|bottom-left|bottom-right
+  workspace 1..4           switch workspace
+
+Requires wmctrl, xprop and xwininfo-compatible EWMH window manager (XFWM4).
+EOF
+}
+
+command -v wmctrl >/dev/null 2>&1 || { printf 'mba-window: wmctrl is not installed\n' >&2; exit 1; }
+command -v xprop >/dev/null 2>&1 || { printf 'mba-window: xprop is not installed\n' >&2; exit 1; }
+
+active_id() {
+  xprop -root _NET_ACTIVE_WINDOW 2>/dev/null |
+    sed -n 's/.*# \(0x[0-9a-fA-F]*\).*/\1/p' |
+    head -n1
+}
+
+active_window() {
+  local id
+  id="$(active_id)"
+  if [[ -z "$id" || "$id" == 0x0 ]]; then
+    printf 'mba-window: no active window\n' >&2
+    exit 1
+  fi
+  printf '%s' "$id"
+}
+
+is_maximized() {
+  local id="$1"
+  xprop -id "$id" _NET_WM_STATE 2>/dev/null | grep -q '_NET_WM_STATE_MAXIMIZED'
+}
+
+workarea() {
+  local line wa
+  line="$(wmctrl -d | awk '$2 == "*" { print; exit }')"
+  wa="$(printf '%s\n' "$line" | sed -n 's/.*WA: \([0-9-]*\),\([0-9-]*\) \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p')"
+  [[ -n "$wa" ]] || { printf 'mba-window: cannot read current work area\n' >&2; exit 1; }
+  printf '%s\n' "$wa"
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  -h|--help|help) usage; exit 0 ;;
+  maximize)
+    id="$(active_window)"
+    if is_maximized "$id"; then
+      wmctrl -i -r "$id" -b remove,maximized_vert,maximized_horz
+    else
+      wmctrl -i -r "$id" -b add,maximized_vert,maximized_horz
+    fi
+    ;;
+  unmaximize)
+    id="$(active_window)"
+    wmctrl -i -r "$id" -b remove,maximized_vert,maximized_horz
+    ;;
+  tile)
+    which="${2:-}"
+    case "$which" in
+      left|right|top-left|top-right|bottom-left|bottom-right) ;;
+      *) usage >&2; exit 2 ;;
+    esac
+    id="$(active_window)"
+    read -r wx wy ww wh <<<"$(workarea)"
+    half_w=$((ww / 2))
+    half_h=$((wh / 2))
+
+    case "$which" in
+      left)         x=$wx;                    y=$wy;       w=$half_w;           h=$wh ;;
+      right)        x=$((wx + half_w));       y=$wy;       w=$((ww - half_w));  h=$wh ;;
+      top-left)     x=$wx;                    y=$wy;       w=$half_w;           h=$half_h ;;
+      top-right)    x=$((wx + half_w));       y=$wy;       w=$((ww - half_w));  h=$half_h ;;
+      bottom-left)  x=$wx;                    y=$((wy + half_h)); w=$half_w;      h=$((wh - half_h)) ;;
+      bottom-right) x=$((wx + half_w));       y=$((wy + half_h)); w=$((ww - half_w)); h=$((wh - half_h)) ;;
+    esac
+
+    wmctrl -i -r "$id" -b remove,maximized_vert,maximized_horz
+    wmctrl -i -r "$id" -e "0,$x,$y,$w,$h"
+    ;;
+  workspace)
+    n="${2:-}"
+    case "$n" in
+      1|2|3|4) wmctrl -s "$((n - 1))" ;;
+      *) usage >&2; exit 2 ;;
+    esac
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
