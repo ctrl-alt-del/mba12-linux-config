@@ -427,6 +427,55 @@ else
   warn "xfce4-clipman is not installed; run --only packages for clipboard history"
 fi
 
+# --- panel and notification cleanup ----------------------------------------
+# The notification-plugin only adds a permanent bell button to the panel;
+# xfce4-notifyd still shows the actual popups. Remove that redundant plugin
+# from the panel while leaving network/Bluetooth/power/volume/clock intact.
+if have xfconf-query; then
+  if user_session_bus; then
+    mapfile -t panel_ids < <(
+      as_user xfconf-query -c xfce4-panel -p /panels/panel-1/plugin-ids 2>/dev/null | tail -n +2 || true
+    )
+    if ((${#panel_ids[@]} > 0)); then
+      new_panel_ids=()
+      removed_bell=0
+      for id in "${panel_ids[@]}"; do
+        [[ "$id" =~ ^[0-9]+$ ]] || continue
+        if [[ "$(as_user xfconf-query -c xfce4-panel -p "/plugins/plugin-$id" 2>/dev/null || true)" == "notification-plugin" ]]; then
+          removed_bell=1
+          continue
+        fi
+        new_panel_ids+=("$id")
+      done
+      if ((removed_bell)); then
+        if ((DRY_RUN)); then
+          plan "remove notification-plugin from panel plugin-ids"
+        else
+          set_args=()
+          for id in "${new_panel_ids[@]}"; do
+            set_args+=(-t int -s "$id")
+          done
+          as_user xfconf-query -c xfce4-panel -p /panels/panel-1/plugin-ids "${set_args[@]}"
+          as_user xfce4-panel -r >/dev/null 2>&1 || true
+          ok "removed notification bell from panel"
+          _count change
+        fi
+      else
+        ok "panel notification bell already removed"
+      fi
+    fi
+  else
+    warn "no active session for '$MBA_TARGET_USER'; panel cleanup needs a logged-in session"
+  fi
+fi
+
+# Keep notification popups predictable and mac-like: top-right, fade out,
+# short timeout, only on the active monitor.
+xfconf_set xfce4-notifyd /notify-location string top-right
+xfconf_set xfce4-notifyd /expire-timeout int 5
+xfconf_set xfce4-notifyd /do-fadeout bool true
+xfconf_set xfce4-notifyd /show-notifications-on string active-monitor
+
 # --- Apple mark on the Whisker menu -----------------------------------------
 # Whisker's button-icon accepts an absolute path. Using the path avoids
 # depending on a user hicolor icon cache (which may not exist on a fresh

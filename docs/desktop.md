@@ -16,6 +16,7 @@ the running session's `xfconf` (so it needs the desktop session to be up).
 | Critical battery | Action | shut down (hibernate is unavailable) |
 | Panel battery label | Percentage + remaining time | shown on battery/discharging; hidden by XFCE when full/AC |
 | Clipboard history | Clipman daemon + `Super+Shift+V` | 30 text entries, 5 images, saved across logout |
+| Panel / notifications | Remove redundant notification bell; keep app indicators | Popups top-right, 5 s, fade, active monitor |
 | Power profile | `mba-power` picker | `auto` at install, `Super+Shift+P` |
 | Battery care | 80 % charge notification | once per AC plug-in |
 | Lock screen | `light-locker` → LightDM `slick-greeter` | same UI as cold-boot login; `mba-display-wake` recovers the display |
@@ -355,6 +356,15 @@ remove the launcher entirely, remove the
 `XF86LaunchA`/`XF86LaunchB`/`Super+Space`/`Super+R` custom entries, remove the
 `/commands/custom/Super_L` override, and delete the `~/.config/rofi` symlinks;
 then restart xfsettingsd.
+
+## Panel and notifications
+
+The extra `notification-plugin` panel item (the permanent bell button) is
+removed from `/panels/panel-1/plugin-ids`; actual notifications still come
+from `xfce4-notifyd`, configured top-right, 5 second timeout, fading, and on
+the active monitor. The network, Bluetooth, battery, volume and clock plugins
+stay untouched. To restore the bell, append `9` back to the `plugin-ids` array
+and run `xfce4-panel -r`.
 
 ## Clipboard history
 

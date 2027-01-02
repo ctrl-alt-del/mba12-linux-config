@@ -175,6 +175,19 @@ check "Super+Alt+1..4 tiles window quarters" '[[ "$(as_user xfconf-query -c xfce
 check "Super alone no longer opens Whisker" '[[ "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/Super_L" 2>/dev/null)" == "/bin/true" ]]'
 check "wrong XF86Tools/XF86Launch5 bindings are absent" '[[ -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86Tools" 2>/dev/null || true)" && -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/XF86Launch5" 2>/dev/null || true)" ]]'
 check "plain F3/F4 are not hijacked" '[[ -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/F3" 2>/dev/null || true)" && -z "$(as_user xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/F4" 2>/dev/null || true)" ]]'
+panel_plugin_present() {
+  local type="$1" id
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    if [[ "$(as_user xfconf-query -c xfce4-panel -p "/plugins/plugin-$id" 2>/dev/null || true)" == "$type" ]]; then
+      return 0
+    fi
+  done < <(as_user xfconf-query -c xfce4-panel -p /panels/panel-1/plugin-ids 2>/dev/null | tail -n +2)
+  return 1
+}
+check "panel notification bell removed" '! panel_plugin_present notification-plugin'
+check "panel keeps network/power/volume/clock plugins" 'panel_plugin_present xapp-status-plugin && panel_plugin_present power-manager-plugin && panel_plugin_present pulseaudio && panel_plugin_present clock'
+check "notifications top-right, 5s, fade, active monitor" '[[ "$(as_user xfconf-query -c xfce4-notifyd -p /notify-location 2>/dev/null)" == "top-right" && "$(as_user xfconf-query -c xfce4-notifyd -p /expire-timeout 2>/dev/null)" == "5" && "$(as_user xfconf-query -c xfce4-notifyd -p /do-fadeout 2>/dev/null)" == "true" && "$(as_user xfconf-query -c xfce4-notifyd -p /show-notifications-on 2>/dev/null)" == "active-monitor" ]]'
 
 # --- dotfiles --------------------------------------------------------------
 check "shell rc is managed by this repo" '[[ -L "$HOME/.bashrc" && "$(readlink -f "$HOME/.bashrc")" == "$MBA_REPO_ROOT/dotfiles/.bashrc" ]]'

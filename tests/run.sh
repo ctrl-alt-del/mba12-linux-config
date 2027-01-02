@@ -417,6 +417,9 @@ fi
 if ! grep -q 'mba12-clipman.desktop' "$tmp/plan.log"; then
   bad "dry run does not install the clipboard history autostart"
 fi
+if ! grep -Eq 'remove notification-plugin from panel|panel notification bell already removed' "$tmp/plan.log"; then
+  bad "dry run does not handle the panel notification bell"
+fi
 if ! grep -Eq 'xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V' "$tmp/plan.log"; then
   bad "dry run does not configure the clipboard history shortcut"
 fi
