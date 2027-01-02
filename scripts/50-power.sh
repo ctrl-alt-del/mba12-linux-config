@@ -133,6 +133,22 @@ if [[ -f /usr/lib/systemd/system/thermald.service ]]; then
     /etc/systemd/system/thermald.service.d/10-mba12.conf 0644
 fi
 
+# --- unused services --------------------------------------------------------
+# This MacBook Air has no WWAN/modem hardware; ModemManager only logs scan
+# warnings and registers a sleep inhibitor. Mask it; unmask and enable it if
+# a USB WWAN modem is ever attached.
+if systemctl list-unit-files ModemManager.service >/dev/null 2>&1; then
+  mm_state="$(systemctl is-enabled ModemManager.service 2>/dev/null || true)"
+  if [[ "$mm_state" == "masked" ]] && ! systemctl is-active --quiet ModemManager.service; then
+    ok "ModemManager already masked and stopped"
+  elif ((DRY_RUN)); then
+    plan "mask and stop ModemManager.service (no WWAN hardware)"
+  else
+    as_root systemctl disable --now ModemManager.service >/dev/null 2>&1 || true
+    as_root systemctl mask ModemManager.service || warn "could not mask ModemManager.service"
+  fi
+fi
+
 as_root systemctl daemon-reload
 as_root systemctl enable mba12-lid-wake.service
 as_root systemctl enable mba12-power.service

@@ -169,9 +169,10 @@ useful on this hardware and removes a duplicate Clipman entry:
 - `~/.config/autostart/xfce4-clipman-plugin-autostart.desktop` removed
   (`mba12-clipman.desktop` is the single Clipman starter)
 
-Optional future service trim (not done here): no WWAN means
-`ModemManager.service` is unused; CUPS/Avahi/fwupd/thermald could be reviewed
-if their features are not needed.
+Step 50 masks `ModemManager.service` because this MacBook Air has no
+WWAN/modem hardware (verified with `mmcli -L`). Unmask and enable it if a USB
+WWAN modem is ever attached. Other optional service trim still under review:
+CUPS/Avahi/fwupd/thermald if their features are not needed.
 
 ## 5. Wi-Fi powersave
 

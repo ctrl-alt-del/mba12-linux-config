@@ -426,6 +426,9 @@ fi
 if ! grep -q 'thermald.service.d/10-mba12.conf' "$tmp/plan.log"; then
   bad "dry run does not install the thermald polling drop-in"
 fi
+if ! grep -Eq 'ModemManager|mask and stop ModemManager' "$tmp/plan.log"; then
+  bad "dry run does not handle ModemManager"
+fi
 if ! grep -q 'MBA12_CARE_INTERVAL:-300' "$ROOT/bin/mba-battery"; then
   bad "battery care interval is not 300s"
 fi
