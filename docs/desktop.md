@@ -245,7 +245,7 @@ the existing `Super+E/P/R` bindings:
 | `Super+Left/Right` | tile window left/right |
 | `Super+Shift+3` | full-screen screenshot → `~/Desktop` + clipboard + notification |
 | `Super+Shift+4` | region screenshot → `~/Desktop` + clipboard + notification |
-| `Super+Shift+P` | power profile picker (`mba-power menu`) |
+| `Super+Shift+P` | power profile picker (`mba-power menu`; xfconf key uses uppercase `P`) |
 
 `wmctrl` and `xflock4` do the window/lock work. Change or remove them in
 **Settings → Keyboard → Application Shortcuts**; they are ordinary

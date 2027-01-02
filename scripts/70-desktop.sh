@@ -239,8 +239,20 @@ for stale in '/commands/custom/<Super><Shift>3' '/commands/custom/<Super><Shift>
 done
 
 # Power profile picker: Super+Shift+P opens the mba-power rofi menu.
+# XFCE matches the shifted letter by its uppercase keysym (<Super><Shift>P),
+# not the unshifted lowercase letter.
 if [[ -x "$HOME/.local/bin/mba-power" ]]; then
-  keybind '/commands/custom/<Super><Shift>p' "$HOME/.local/bin/mba-power menu"
+  keybind '/commands/custom/<Super><Shift>P' "$HOME/.local/bin/mba-power menu"
+  # Remove the old lowercase entry that never matched a physical Shift+P.
+  if as_user xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super><Shift>p' >/dev/null 2>&1; then
+    if ((DRY_RUN)); then
+      plan "remove stale shortcut /commands/custom/<Super><Shift>p"
+    else
+      as_user xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/<Super><Shift>p' -r
+      ok "removed stale shortcut: /commands/custom/<Super><Shift>p"
+      _count change
+    fi
+  fi
 else
   warn "mba-power missing; run --only dotfiles to install the profile picker"
 fi
