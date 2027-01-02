@@ -505,6 +505,35 @@ if [[ -e "$dup" ]]; then
   fi
 fi
 
+# Mask the packaged gammastep user services: they are enabled globally in
+# /etc/systemd/user, so user-scope disable cannot stop them. The repo's
+# clock-based night-light helper already owns colour temperature, and
+# masking in ~/.config/systemd/user overrides the global wants symlinks.
+if have systemctl && user_session_bus; then
+  all_gammastep_masked=1
+  for unit in gammastep.service gammastep-indicator.service; do
+    if ! as_user systemctl --user list-unit-files "$unit" 2>/dev/null | grep -q "^$unit"; then
+      continue
+    fi
+    state="$(as_user systemctl --user is-enabled "$unit" 2>/dev/null || true)"
+    if [[ "$state" == "masked" ]]; then
+      continue
+    fi
+    all_gammastep_masked=0
+    if ((DRY_RUN)); then
+      plan "mask user unit $unit (night-light owns colour temperature)"
+    else
+      if as_user systemctl --user mask --now "$unit" >/dev/null 2>&1; then
+        ok "masked user unit: $unit"
+        _count change
+      else
+        warn "could not mask user unit: $unit"
+      fi
+    fi
+  done
+  ((all_gammastep_masked)) && ok "gammastep user units already masked"
+fi
+
 # --- Apple mark on the Whisker menu -----------------------------------------
 # Whisker's button-icon accepts an absolute path. Using the path avoids
 # depending on a user hicolor icon cache (which may not exist on a fresh

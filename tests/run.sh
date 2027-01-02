@@ -423,6 +423,9 @@ fi
 if ! grep -q 'nvidia-prime.desktop' "$tmp/plan.log" || ! grep -q 'xscreensaver.desktop' "$tmp/plan.log"; then
   bad "dry run does not hide irrelevant autostart entries"
 fi
+if ! grep -q 'gammastep' "$tmp/plan.log"; then
+  bad "dry run does not handle gammastep user units"
+fi
 if ! grep -q 'thermald.service.d/10-mba12.conf' "$tmp/plan.log"; then
   bad "dry run does not install the thermald polling drop-in"
 fi

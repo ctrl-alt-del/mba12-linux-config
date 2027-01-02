@@ -626,7 +626,10 @@ The window and strength are environment overrides; put them in the autostart
 Exec=sh -c 'NIGHT_START=21:00 NIGHT_END=06:30 NIGHT_TEMP=3500 night-light'
 ```
 
-Disable or remove the autostart entry to turn it off.
+Step 70 masks the packaged `gammastep.service` and
+`gammastep-indicator.service` user units (they are enabled globally in
+`/etc/systemd/user`) so `night-light` is the only controller of colour
+temperature. Disable or remove the autostart entry to turn the feature off.
 
 ## Keyboard backlight idle
 

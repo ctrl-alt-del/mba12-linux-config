@@ -190,6 +190,7 @@ check "panel keeps network/power/volume/clock plugins" 'panel_plugin_present xap
 check "notifications top-right, 5s, fade, active monitor" '[[ "$(as_user xfconf-query -c xfce4-notifyd -p /notify-location 2>/dev/null)" == "top-right" && "$(as_user xfconf-query -c xfce4-notifyd -p /expire-timeout 2>/dev/null)" == "5" && "$(as_user xfconf-query -c xfce4-notifyd -p /do-fadeout 2>/dev/null)" == "true" && "$(as_user xfconf-query -c xfce4-notifyd -p /show-notifications-on 2>/dev/null)" == "active-monitor" ]]'
 check "irrelevant autostart entries disabled" 'grep -q "^Hidden=true" "$HOME/.config/autostart/nvidia-prime.desktop" 2>/dev/null && grep -q "^Hidden=true" "$HOME/.config/autostart/xscreensaver.desktop" 2>/dev/null'
 check "duplicate clipman autostart removed" '[[ ! -e "$HOME/.config/autostart/xfce4-clipman-plugin-autostart.desktop" ]]'
+check "gammastep user units masked" '[[ "$(as_user systemctl --user is-enabled gammastep.service 2>/dev/null || true)" == "masked" && "$(as_user systemctl --user is-enabled gammastep-indicator.service 2>/dev/null || true)" == "masked" ]]'
 check "ModemManager masked and stopped (no WWAN)" '[[ "$(systemctl is-enabled ModemManager.service 2>/dev/null || true)" == "masked" ]] && ! systemctl is-active --quiet ModemManager.service'
 check "thermald polling reduced to 30s" 'grep -q -- "--poll-interval=30" /etc/systemd/system/thermald.service.d/10-mba12.conf 2>/dev/null'
 check "battery care poll interval reduced to 5 min" 'grep -q "MBA12_CARE_INTERVAL:-300" "$HOME/.local/bin/mba-battery" 2>/dev/null'
