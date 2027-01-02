@@ -17,6 +17,7 @@ package that Ubuntu ships.
 | Prompt | two lines, git branch/state, last exit status, terminal title |
 | Completion | case-insensitive, coloured, hidden files, bracketed paste |
 | fzf | Ctrl-R history, Ctrl-T files, Alt-C directories |
+| fd / bat / zoxide | fast file search, syntax-highlighted cat, smart directory jumping |
 | Pager | coloured `less` and man pages, no `~/.lesshst` |
 | tmux | true colour, mouse, 50k scrollback, C-a prefix, current-dir splits |
 | Terminal | 100 000 lines of scrollback in xfce4-terminal |
@@ -124,6 +125,22 @@ ship `key-bindings.bash`, which `.bashrc` looks for in
 `~/.local/share/fzf/`, `/usr/share/doc/fzf/examples/` and
 `/usr/share/fzf/`. Ctrl-T, Ctrl-R and Alt-C only work after the integration
 is loaded; if fzf is absent the whole block is skipped.
+
+### fd, bat and zoxide
+
+Step 10 installs `fd-find`, `bat` and `zoxide`. Ubuntu exposes the binaries as
+`fdfind` and `batcat`, so `.bash_aliases` defines `fd` and `bat` aliases only
+when the binaries exist and no real command already owns the name. The old
+battery-status alias `bat` was renamed to `batt` to avoid the conflict.
+`zoxide init bash` runs in `.bashrc` when `zoxide` is installed, providing
+`z` and `zi` for smart directory jumping.
+
+```bash
+type fd bat z                     # aliases/functions loaded in a new shell
+fd -e rs src                      # find Rust files under src
+bat ~/.bashrc                     # syntax-highlighted pager
+z project                         # jump to a frequently used directory
+```
 
 ### tmux
 

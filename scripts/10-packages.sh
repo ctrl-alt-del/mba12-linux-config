@@ -15,7 +15,7 @@ step "10 | Packages"
 # the VT hand-off returns dark (see docs/desktop.md, "Screen locking").
 CORE_PKGS=(
   git curl ca-certificates htop tmux vim
-  jq ripgrep fzf tree unzip
+  jq ripgrep fzf fd-find bat zoxide tree unzip
   pciutils usbutils lm-sensors smartmontools iw
   wmctrl xprintidle gammastep rofi
   python3-gi gir1.2-gtk-3.0 python3-cairo pulseaudio-utils xinput

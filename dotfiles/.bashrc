@@ -219,6 +219,13 @@ if command -v fzf >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------------------
+# zoxide — smarter cd (optional, installed by step 10)
+# ---------------------------------------------------------------------------
+if command -v zoxide >/dev/null 2>&1; then
+    eval "$(zoxide init bash)"
+fi
+
+# ---------------------------------------------------------------------------
 # nvm (Node version manager) — keep at the end, it is the slowest part
 # ---------------------------------------------------------------------------
 export NVM_DIR="$HOME/.nvm"

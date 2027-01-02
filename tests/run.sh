@@ -269,6 +269,12 @@ fi
 if ! "$ROOT/bin/mba-copy-path" --help >/dev/null; then
   bad "mba-copy-path --help failed"
 fi
+if ! grep -q 'fdfind' "$ROOT/dotfiles/.bash_aliases" || ! grep -q 'batcat' "$ROOT/dotfiles/.bash_aliases"; then
+  bad "fd/bat aliases missing from .bash_aliases"
+fi
+if ! grep -q 'zoxide init bash' "$ROOT/dotfiles/.bashrc"; then
+  bad "zoxide shell integration missing from .bashrc"
+fi
 sc="$(mktemp -d)"
 mkdir -p "$sc/bin" "$sc/shots"
 cat >"$sc/bin/xfce4-screenshooter" <<'EOF'

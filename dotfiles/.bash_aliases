@@ -41,8 +41,18 @@ alias update='sudo apt update && sudo apt full-upgrade'
 alias clean='sudo apt autoremove --purge && sudo apt clean'
 alias temp='sensors | grep -E "Core|Package|Exhaust|TC[0-9]"'
 alias fan='cat /sys/devices/platform/applesmc.768/fan1_input'
-alias bat='upower -i "$(upower -e | grep BAT)" | grep -E "state|percentage|capacity|time to"'
+alias batt='upower -i "$(upower -e | grep BAT)" | grep -E "state|percentage|capacity|time to"'
 alias bup='mba-bright up'
 alias bdown='mba-bright down'
 alias kbdup='kbd-backlight up'
 alias kbddown='kbd-backlight down'
+
+# --- optional modern CLI tools ----------------------------------------------
+# Ubuntu installs fd-find and bat as `fdfind` / `batcat`; expose the usual
+# names when the package is present. `batt` above is the battery helper.
+if command -v fdfind >/dev/null 2>&1 && ! command -v fd >/dev/null 2>&1; then
+    alias fd='fdfind'
+fi
+if command -v batcat >/dev/null 2>&1 && ! command -v bat >/dev/null 2>&1; then
+    alias bat='batcat'
+fi
