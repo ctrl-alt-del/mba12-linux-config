@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# mba-copy-path - copy one or more file paths to the X11 clipboard.
+# Used by the Thunar "Copy Path" custom action.
+
+set -euo pipefail
+
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+  printf 'Usage: mba-copy-path PATH...\n\nCopy the given paths (one per line) to the clipboard.\n'
+  exit 0
+fi
+
+if (($# == 0)); then
+  exit 0
+fi
+
+if command -v xclip >/dev/null 2>&1; then
+  printf '%s\n' "$@" | xclip -selection clipboard -i
+elif command -v xsel >/dev/null 2>&1; then
+  printf '%s\n' "$@" | xsel --clipboard --input
+else
+  printf 'mba-copy-path: install xclip or xsel\n' >&2
+  exit 1
+fi

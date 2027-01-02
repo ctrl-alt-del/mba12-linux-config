@@ -266,6 +266,9 @@ fi
 if ! "$ROOT/bin/mba-window" --help >/dev/null; then
   bad "mba-window --help failed"
 fi
+if ! "$ROOT/bin/mba-copy-path" --help >/dev/null; then
+  bad "mba-copy-path --help failed"
+fi
 sc="$(mktemp -d)"
 mkdir -p "$sc/bin" "$sc/shots"
 cat >"$sc/bin/xfce4-screenshooter" <<'EOF'
@@ -495,6 +498,8 @@ done
 [[ -x "$home2/.local/bin/mba-power" ]] || bad "helper not installed: mba-power"
 [[ -x "$home2/.local/bin/mba-battery" ]] || bad "helper not installed: mba-battery"
 [[ -x "$home2/.local/bin/mba-display-wake" ]] || bad "helper not installed: mba-display-wake"
+[[ -x "$home2/.local/bin/mba-copy-path" ]] || bad "helper not installed: mba-copy-path"
+[[ -L "$home2/.config/Thunar/uca.xml" ]] || bad "missing symlink: .config/Thunar/uca.xml"
 [[ -L "$home2/.config/rofi/config.rasi" ]] || bad "missing symlink: .config/rofi/config.rasi"
 [[ -L "$home2/.config/rofi/macos.rasi" ]] || bad "missing symlink: .config/rofi/macos.rasi"
 

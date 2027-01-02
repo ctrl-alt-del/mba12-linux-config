@@ -357,6 +357,21 @@ remove the launcher entirely, remove the
 `/commands/custom/Super_L` override, and delete the `~/.config/rofi` symlinks;
 then restart xfsettingsd.
 
+## Thunar context menu
+
+Step 60 links `dotfiles/.config/Thunar/uca.xml`, backed up if a local file
+already exists. The curated menu keeps:
+
+- **Open in Terminal** (`exo-open` in the selected folder)
+- **Search** (Catfish, local only, launched on the selected folder)
+- **Verify** (`mint-iso-verify`, only shown on ISO files)
+- **Copy Path** (new helper `mba-copy-path`, copies selected path(s) with xclip)
+- **Open in Sublime Text** (`subl`, opens selected files/folders)
+
+The risky or rarely useful `Open as Root` and `Create a Link` actions are
+removed. To restore the previous menu, restore the backup copy from
+`~/.dotfiles-backup-*/config/Thunar/uca.xml` over the symlink.
+
 ## Panel and notifications
 
 The extra `notification-plugin` panel item (the permanent bell button) is
