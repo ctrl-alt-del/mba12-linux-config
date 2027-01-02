@@ -142,6 +142,12 @@ is the firmware/EC query path on this Air and is harmless; it is only a minor
 polling overhead. `ec_no_wakeup=Y` keeps those GPEs from waking the system out
 of S3, so it does not affect suspend.
 
+To reduce the runtime churn, step 50 adds a systemd drop-in for `thermald`
+(`/etc/systemd/system/thermald.service.d/10-mba12.conf`) that sets
+`--poll-interval=30`, and `mba-battery care` polls every 300s instead of 60s.
+Kernel thermal trips and mbpfan still handle fan/CPU protection between
+polls.
+
 ## Power profiles
 
 `mba-power` switches the CPU governor, turbo and frequency cap at runtime:
@@ -190,7 +196,8 @@ cannot, so this repo does the next best thing:
   and a one-line recommendation.
 - The `mba-battery care` autostart watcher sends one notification per AC
   plug-in when the pack reaches 80%: unplugging then is the main avoidable
-  wear factor. Below 80% and on battery it stays quiet.
+  wear factor. Below 80% and on battery it stays quiet. It polls every
+  5 minutes (300s) to limit EC battery-query interrupts.
 - The thermal policy (fan curve, turbo off on battery, restricted CPU in
   `saver`) keeps the pack cooler, which matters as much as the charge level
   on this chassis.

@@ -15,7 +15,10 @@ set -euo pipefail
 
 SUPPLY="${MBA12_POWER_SUPPLY:-/sys/class/power_supply}"
 CARE_LEVEL="${MBA12_CARE_LEVEL:-80}"
-CARE_INTERVAL="${MBA12_CARE_INTERVAL:-60}"
+# Poll every 5 minutes instead of every minute: reading BAT0/capacity wakes
+# the embedded controller and causes an ACPI EC GPE interrupt burst on this
+# Air. A 5-minute delay for the 80 % reminder is harmless.
+CARE_INTERVAL="${MBA12_CARE_INTERVAL:-300}"
 CARE_ONCE=0
 
 usage() {

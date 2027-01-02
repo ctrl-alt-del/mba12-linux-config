@@ -124,12 +124,22 @@ polkit.addRule(function(action, subject) {
 });
 EOF
 
+# --- thermald polling -------------------------------------------------------
+# thermal_zone0 is BAT0 on this Air, and reading battery temperature triggers
+# an EC GPE interrupt burst. Slow thermald polling down; kernel thermal trips
+# and mbpfan remain active for safety.
+if [[ -f /usr/lib/systemd/system/thermald.service ]]; then
+  install_repo_file config/systemd/system/thermald.service.d/10-mba12.conf \
+    /etc/systemd/system/thermald.service.d/10-mba12.conf 0644
+fi
+
 as_root systemctl daemon-reload
 as_root systemctl enable mba12-lid-wake.service
 as_root systemctl enable mba12-power.service
 if ((!DRY_RUN)); then
   as_root systemctl start mba12-lid-wake.service || warn "mba12-lid-wake.service did not start"
   as_root systemctl restart mba12-power.service || warn "mba12-power.service did not start"
+  as_root systemctl try-restart thermald || warn "thermald did not restart"
   as_root udevadm control --reload-rules || warn "could not reload udev rules"
   as_root udevadm trigger --subsystem-match=power_supply || true
 fi

@@ -451,7 +451,9 @@ journalctl -b -1 | grep -iE 'PM: suspend|ACPI: Waking'
   temperature via `thermal_zone0`) while awake triggers a burst of about
   126–329 EC GPE interrupts on `/sys/firmware/acpi/interrupts/gpe17`. This is
   the battery query path through this Air's embedded controller, not a fault;
-  `ec_no_wakeup=Y` keeps it from waking S3. See [power.md](power.md).
+  `ec_no_wakeup=Y` keeps it from waking S3. Step 50 slows `thermald` polling
+  to 30s and `mba-battery care` to 300s to reduce the runtime churn. See
+  [power.md](power.md).
 - If a key press is required twice, the first press is consumed by the
   embedded controller; this is a hardware quirk, not a configuration error.
 - After resume, Wi-Fi may take a few seconds to reassociate; `nmcli` shows it.

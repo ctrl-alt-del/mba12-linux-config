@@ -423,6 +423,12 @@ fi
 if ! grep -q 'nvidia-prime.desktop' "$tmp/plan.log" || ! grep -q 'xscreensaver.desktop' "$tmp/plan.log"; then
   bad "dry run does not hide irrelevant autostart entries"
 fi
+if ! grep -q 'thermald.service.d/10-mba12.conf' "$tmp/plan.log"; then
+  bad "dry run does not install the thermald polling drop-in"
+fi
+if ! grep -q 'MBA12_CARE_INTERVAL:-300' "$ROOT/bin/mba-battery"; then
+  bad "battery care interval is not 300s"
+fi
 if ! grep -Eq 'xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V =|unchanged: xfce4-keyboard-shortcuts /commands/custom/<Super><Shift>V' "$tmp/plan.log"; then
   bad "dry run does not configure the clipboard history shortcut"
 fi
